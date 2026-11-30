@@ -32,7 +32,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const pacGuardado = localStorage.getItem('pacienteActivo');
         if(pacGuardado) {
             const p = JSON.parse(pacGuardado);
-            abrirPerfil(p.nombre, p.apP, p.apM, p.rut, p.fono, p.rutEnc);
+            abrirPerfil(p.nombre, p.apP, p.apM, p.rut, p.fono, p.rutEnc, p.correoEnc);
         }
     }
 
@@ -59,6 +59,32 @@ async function desencriptarDato(hash) {
     } catch (e) { return "Error API"; }
 }
 
+function escaparHtmlReceta(valor) {
+    return String(valor ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function estadoRecetaLegible(estado) {
+    const mapa = {
+        PENDIENTE: { texto: 'Pendiente', color: '#b45309', fondo: '#fef3c7' },
+        ENTREGADO: { texto: 'Entregada', color: '#15803d', fondo: '#dcfce7' },
+        ENTREGADO_INCOMPLETO: { texto: 'Entregada incompleta', color: '#a16207', fondo: '#fef9c3' },
+        RECHAZADO: { texto: 'Rechazada', color: '#b91c1c', fondo: '#fee2e2' }
+    };
+    return mapa[estado] || { texto: estado || 'Sin estado', color: '#475569', fondo: '#f1f5f9' };
+}
+
+function fechaReceta(valor) {
+    if (!valor) return '-';
+    const fecha = new Date(valor);
+    if (Number.isNaN(fecha.getTime())) return String(valor);
+    return fecha.toLocaleString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
 async function cargarPacientes() {
     const urlAPI = 'https://hydra-crud.onrender.com/api/pacientes';
     
@@ -69,8 +95,12 @@ async function cargarPacientes() {
         if (res.ok) {
             const cifrados = await res.json(); 
             const promesas = cifrados.map(async (p) => {
-                const [rut, tel] = await Promise.all([desencriptarDato(p.runP), desencriptarDato(p.telefono)]);
-                return { ...p, runP: rut, telefono: tel, runPEncriptado: p.runP };
+                const [rut, tel, correo] = await Promise.all([
+                    desencriptarDato(p.runP),
+                    desencriptarDato(p.telefono),
+                    p.correo ? desencriptarDato(p.correo) : Promise.resolve('')
+                ]);
+                return { ...p, runP: rut, telefono: tel, correo, correoEncriptado: p.correo, runPEncriptado: p.runP };
             });
             const legibles = await Promise.all(promesas);
 
@@ -82,7 +112,7 @@ async function cargarPacientes() {
                 const fila = `<tr>
                     <td>${p.runP}</td><td>${p.nombre}</td><td>${apP} ${apM}</td><td>${p.telefono}</td>
                     <td style="display: flex; gap: 8px;">
-                        <button class="btn-action outline" style="display: flex; align-items: center; gap: 5px;" onclick="abrirPerfil('${p.nombre}', '${apP}', '${apM}', '${p.runP}', '${p.telefono}', '${p.runPEncriptado}')">
+                        <button class="btn-action outline" style="display: flex; align-items: center; gap: 5px;" onclick="abrirPerfil('${p.nombre}', '${apP}', '${apM}', '${p.runP}', '${p.telefono}', '${p.runPEncriptado}', '${p.correoEncriptado || ''}')">
                             <i class="fa-solid fa-user-doctor"></i> Perfil Clínico
                         </button>
                         <button class="btn-action" style="background-color: #8b5cf6; color: white; border: none; display: flex; align-items: center; gap: 5px;" onclick="irAlDashboard('${nombreCompleto}', '${p.runPEncriptado}', '${p.runP}')">
@@ -148,16 +178,77 @@ async function cargarDocumentos(rutEnc) {
 }
 
 // ==========================================
+// RECETAS EMITIDAS DEL PACIENTE
+// ==========================================
+async function cargarRecetasPaciente(rut) {
+    const tbody = document.getElementById('cuerpo-tabla-recetas');
+    if (!tbody) return;
+
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Cargando recetas...</td></tr>';
+
+    try {
+        const recetas = await window.hydraAPI.getRecetas(rut);
+        const lista = Array.isArray(recetas) ? recetas : [];
+
+        if (!lista.length) {
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">El paciente no tiene recetas emitidas.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = lista.map((r) => {
+            const estado = estadoRecetaLegible(r.estado);
+            const meds = Array.isArray(r.medicamentos)
+                ? r.medicamentos.map((m) => `${escaparHtmlReceta(m.medicamento)} (${escaparHtmlReceta(m.dosis)})`).join('<br>')
+                : '';
+            const viewer = r.viewerUrl || `https://hydra-web-completo.onrender.com/receta/?token=${encodeURIComponent(r.token)}`;
+            const acciones = `
+                <button class="btn-action outline" style="color:#2563eb; border-color:#2563eb; padding:5px 12px; font-size:12px;" data-url="${escaparHtmlReceta(viewer)}" onclick="window.open(this.dataset.url, '_blank')">
+                    <i class="fa-solid fa-qrcode"></i> Ver / QR
+                </button>
+                ${r.pdfUrl ? `<button class="btn-action outline" style="color:#16a34a; border-color:#16a34a; padding:5px 12px; font-size:12px;" data-url="${escaparHtmlReceta(r.pdfUrl)}" onclick="window.open(this.dataset.url, '_blank')"><i class="fa-solid fa-file-pdf"></i> PDF</button>` : ''}
+            `;
+
+            return `<tr>
+                <td>${escaparHtmlReceta(fechaReceta(r.creadoEn))}</td>
+                <td><span style="background:${estado.fondo}; color:${estado.color}; padding:4px 10px; border-radius:12px; font-size:11px; font-weight:700;">${escaparHtmlReceta(estado.texto)}</span></td>
+                <td style="font-size:12px; line-height:1.4;">${meds || '-'}</td>
+                <td style="display:flex; gap:8px; flex-wrap:wrap;">${acciones}</td>
+            </tr>`;
+        }).join('');
+    } catch (e) {
+        console.error('Error al cargar recetas:', e);
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--danger);">Error al cargar las recetas</td></tr>';
+    }
+}
+
+// ==========================================
 // 2. INTERCAMBIO DE VISTAS (TABLA <-> PERFIL)
 // ==========================================
-function abrirPerfil(nombre, apP, apM, rut, fono, rutEnc) {
+function abrirPerfil(nombre, apP, apM, rut, fono, rutEnc, correoEnc) {
     // Memoria del paciente actual.
     //   rutEnc = RUN cifrado -> lo que sigue guardando la tabla bpm (ESP32)
     //   rut    = RUN plano   -> de donde sale el SHA-256 de geolocalizacion
-    const pacObj = { nombre, apP, apM, rut, fono, rutEnc: rutEnc || rut };
+    const pacObj = { nombre, apP, apM, rut, fono, rutEnc: rutEnc || rut, correoEnc: correoEnc || '' };
     localStorage.setItem('pacienteActivo', JSON.stringify(pacObj));
-    pacienteActualData = { nombreCompleto: `${nombre} ${apP}`, rut: rut, rutEnc: rutEnc || rut };
+    pacienteActualData = { nombreCompleto: `${nombre} ${apP}`, rut: rut, rutEnc: rutEnc || rut, email: '' };
     getHashRun(pacienteActualData.rut).then(h => { hashRunPacienteActual = h; });
+
+    const correoEl = document.getElementById('pac-correo');
+    if (correoEl) correoEl.innerText = 'Cargando...';
+    if (correoEnc) {
+        desencriptarDato(correoEnc).then((correo) => {
+            if (!pacienteActualData || pacienteActualData.rut !== rut) return;
+            const limpio = String(correo || '').trim();
+            pacienteActualData.email = limpio.includes('@') ? limpio : '';
+            if (correoEl) correoEl.innerText = pacienteActualData.email || 'No registrado';
+            if (pacienteActualData.email) {
+                pacObj.email = pacienteActualData.email;
+                localStorage.setItem('pacienteActivo', JSON.stringify(pacObj));
+            }
+        });
+    } else if (correoEl) {
+        correoEl.innerText = 'No registrado';
+    }
 
     // Inyectamos iniciales y datos en cabecera
     const iniciales = `${nombre.charAt(0).toUpperCase()}${apP.charAt(0).toUpperCase()}`;
@@ -172,6 +263,8 @@ function abrirPerfil(nombre, apP, apM, rut, fono, rutEnc) {
 
     // Cargamos documentos del bucket (con RUT limpio)
     cargarDocumentos(rut);
+    cargarRecetasPaciente(rut);
+    cargarProtesisPaciente(rutEnc || rut);
 
     // Cargamos los contactos familiares vinculados a este paciente
     cargarContactosFamiliares(rutEnc || rut);
@@ -188,6 +281,28 @@ function abrirPerfil(nombre, apP, apM, rut, fono, rutEnc) {
             cargarMapaGPS(pacienteActualData.rut);
         }
     }, 10000);
+}
+
+async function cargarProtesisPaciente(rutEnc) {
+    const el = document.getElementById('pac-modelo-protesis');
+    if (!el) return;
+
+    el.innerText = 'Cargando...';
+    try {
+        if (!window.hydraAPI || typeof window.hydraAPI.getProtesisPaciente !== 'function') {
+            throw new Error('API de prótesis no disponible');
+        }
+        const data = await window.hydraAPI.getProtesisPaciente(rutEnc);
+        if (!pacienteActualData || pacienteActualData.rutEnc !== rutEnc) return;
+        const items = Array.isArray(data) ? data : [];
+        el.innerText = items.length
+            ? items.map((p) => p.modelo).join(', ')
+            : 'Sin prótesis vinculada';
+    } catch (e) {
+        if (pacienteActualData && pacienteActualData.rutEnc === rutEnc) {
+            el.innerText = 'No disponible';
+        }
+    }
 }
 
 function volverAlDirectorio() {
@@ -655,6 +770,8 @@ function cerrarModalReceta() {
     document.getElementById('modal-receta').style.display = 'none';
     document.getElementById('receta-med').value = '';
     document.getElementById('receta-dosis').value = '';
+    const indicaciones = document.getElementById('receta-indicaciones');
+    if (indicaciones) indicaciones.value = '';
     listaRecetaActual = []; // Vacía la lista si el usuario cancela
 }
 
@@ -705,53 +822,103 @@ function eliminarDeReceta(index) {
     renderizarListaReceta();
 }
 
-function guardarReceta() {
-    const med = document.getElementById('receta-med').value.trim();
-    const dosis = document.getElementById('receta-dosis').value.trim();
+function nombreMedicoActual() {
+    try {
+        const usuario = JSON.parse(localStorage.getItem('hydraUser') || 'null');
+        if (!usuario) return null;
+        const nombre = `${usuario.nombre || ''} ${usuario.apellidoPaterno || ''} ${usuario.apellidoMaterno || ''}`.trim();
+        return nombre || usuario.email || null;
+    } catch (e) {
+        return null;
+    }
+}
 
-    if(listaRecetaActual.length === 0) {
-        alert("Debes agregar al menos un medicamento a la lista antes de emitir la receta."); 
+async function guardarReceta() {
+    if (!pacienteActualData || !pacienteActualData.rut) {
+        alert('Selecciona un paciente antes de emitir la receta.');
+        return;
+    }
+    if (listaRecetaActual.length === 0) {
+        alert('Debes agregar al menos un medicamento a la lista antes de emitir la receta.');
         return;
     }
 
-    // 1. SIMULAMOS EL ENVÍO AL BUCKET DEL PACIENTE
-    // Creamos una nomenclatura única para el archivo PDF/JSON de la receta
-    const fechaHoy = new Date();
-    const fechaString = fechaHoy.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    const timestamp = fechaHoy.getTime();
-    const nombreArchivoBucket = `RECETA_MEDICA_${timestamp}.pdf`;
+    const boton = document.getElementById('btn-confirmar-receta');
+    const textoOriginal = boton ? boton.innerHTML : '';
+    if (boton) {
+        boton.disabled = true;
+        boton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Emitiendo...';
+    }
 
-    // Guardamos en la lista global de recetas pendientes para que el Autorizador las vea
-    let recetasGlobalesBucket = JSON.parse(localStorage.getItem('bucketRecetasPendientes')) || [];
-    recetasGlobalesBucket.push({
-        id: timestamp,
-        paciente: pacienteActualData.nombreCompleto,
-        rut: pacienteActualData.rut,
-        fecha: fechaString,
-        archivo: nombreArchivoBucket,
-        medicamentos: [...listaRecetaActual],
-        estado: 'Pendiente'
-    });
-    localStorage.setItem('bucketRecetasPendientes', JSON.stringify(recetasGlobalesBucket));
+    try {
+        const payload = {
+            run: pacienteActualData.rut,
+            pacienteNombre: pacienteActualData.nombreCompleto,
+            email: pacienteActualData.email || null,
+            medicoNombre: nombreMedicoActual(),
+            medicamentos: [...listaRecetaActual],
+            indicaciones: (document.getElementById('receta-indicaciones')?.value || '').trim() || null
+        };
 
-    // 2. INYECTAMOS VISUALMENTE EN EL EXPEDIENTE (Tabla de Documentos del Paciente)
-    const tablaDocs = document.getElementById('cuerpo-tabla-documentos');
-    const nuevaFilaDocumento = `
-        <tr style="background-color: #f0fdf4;">
-            <td>${fechaString}</td>
-            <td style="font-weight: 700; color: #16a34a;"><i class="fa-solid fa-file-pdf"></i> ${nombreArchivoBucket} (Subido al Bucket)</td>
-            <td style="text-align: center;">
-                <span style="background: #dcfce7; color: #15803d; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600;">
-                    <i class="fa-solid fa-cloud-arrow-up"></i> En Bucket
-                </span>
-            </td>
-        </tr>
-    `;
-    // Insertamos la nueva receta arriba de los otros exámenes
-    tablaDocs.insertAdjacentHTML('afterbegin', nuevaFilaDocumento);
-    
-    alert(`¡Firma digital exitosa!\nLa receta fue procesada y enviada de forma segura al bucket del paciente.`);
-    cerrarModalReceta();
+        const respuesta = await window.hydraAPI.emitirReceta(payload);
+        const rutPaciente = pacienteActualData.rut;
+        cerrarModalReceta();
+        await cargarRecetasPaciente(rutPaciente);
+        mostrarRecetaEmitida(respuesta);
+    } catch (e) {
+        console.error('Error al emitir receta:', e);
+        alert(`No se pudo emitir la receta.\n${e && e.message ? e.message : 'Intenta nuevamente.'}`);
+    } finally {
+        if (boton) {
+            boton.disabled = false;
+            boton.innerHTML = textoOriginal;
+        }
+    }
+}
+
+function mostrarRecetaEmitida(respuesta) {
+    const modal = document.getElementById('modal-receta-exito');
+    if (!modal || !respuesta) return;
+
+    const qr = document.getElementById('receta-exito-qr');
+    if (qr) {
+        if (respuesta.qrPngBase64) {
+            qr.src = `data:image/png;base64,${respuesta.qrPngBase64}`;
+            qr.style.display = 'block';
+        } else {
+            qr.removeAttribute('src');
+            qr.style.display = 'none';
+        }
+    }
+
+    const mensaje = document.getElementById('receta-exito-mensaje');
+    if (mensaje) mensaje.innerText = respuesta.mensaje || 'Receta emitida correctamente.';
+
+    const correo = document.getElementById('receta-exito-correo');
+    if (correo) {
+        correo.innerText = respuesta.emailEnviado
+            ? `QR enviado a ${pacienteActualData?.email || 'el correo del paciente'}.`
+            : 'No se pudo enviar el correo. Puedes compartir el enlace o el QR manualmente.';
+    }
+
+    const viewer = document.getElementById('receta-exito-viewer');
+    if (viewer) {
+        viewer.href = respuesta.viewerUrl || '#';
+        viewer.style.display = respuesta.viewerUrl ? 'inline-flex' : 'none';
+    }
+
+    const pdf = document.getElementById('receta-exito-pdf');
+    if (pdf) {
+        pdf.href = respuesta.pdfUrl || '#';
+        pdf.style.display = respuesta.pdfUrl ? 'inline-flex' : 'none';
+    }
+
+    modal.style.display = 'flex';
+}
+
+function cerrarModalRecetaExito() {
+    const modal = document.getElementById('modal-receta-exito');
+    if (modal) modal.style.display = 'none';
 }
 
 // ===================================================

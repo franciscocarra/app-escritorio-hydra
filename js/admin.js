@@ -3,11 +3,43 @@
 // ==========================================
 let listaEmpleadosOriginal = [];
 let listaPacientesOriginal = []; 
+let pacienteEditando = null;
+let empleadoEditando = null;
 
-// ⚠️ ACTUALIZA LA CONTRASEÑA DE SPRING BOOT HOY AQUÍ ⚠️
+const CRUD_API_URL = 'https://hydra-crud.onrender.com/api';
+
 function getAuthHeaders() {
     const token = localStorage.getItem('hydra_token');
     return token ? { 'Authorization': `Bearer ${token}` } : {};
+}
+
+function getJsonHeaders() {
+    return {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json'
+    };
+}
+
+function setValor(id, valor) {
+    const el = document.getElementById(id);
+    if (el) el.value = valor ?? '';
+}
+
+function limpiarValorDesencriptado(valor) {
+    const texto = String(valor ?? '').trim();
+    if (!texto || texto === 'Sin registro' || texto.startsWith('Error')) return '';
+    return texto;
+}
+
+async function obtenerMensajeError(res) {
+    const texto = await res.text().catch(() => '');
+    if (!texto) return `HTTP ${res.status}`;
+    try {
+        const data = JSON.parse(texto);
+        return data.error || data.message || texto;
+    } catch {
+        return texto;
+    }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -129,11 +161,12 @@ function renderPacientes(lista) {
 
     lista.forEach(p => {
         const apP = p.apellidoPaterno || ''; const apM = p.apellidoMaterno || '';
+        const runCodificado = encodeURIComponent(p.runP || '');
         const fila = `<tr>
             <td>${p.runP_Legible}</td><td>${p.nombre}</td><td>${apP} ${apM}</td><td>${p.telefono_Legible}</td>
-            <td>
-                <button class="btn-action outline">Editar</button> 
-                <button class="btn-action danger"><i class="fa-solid fa-trash"></i></button>
+            <td style="white-space: nowrap;">
+                <button class="btn-action outline" onclick="abrirModalEditarPaciente('${runCodificado}')"><i class="fa-solid fa-pen"></i> Editar</button> 
+                <button class="btn-action danger" onclick="eliminarPaciente('${runCodificado}')"><i class="fa-solid fa-trash"></i></button>
             </td>
         </tr>`;
         tbody.insertAdjacentHTML('beforeend', fila);
@@ -209,6 +242,138 @@ async function guardarNuevoPaciente() {
     }
 }
 
+async function abrirModalEditarPaciente(runCodificado) {
+    const run = decodeURIComponent(runCodificado);
+    const paciente = listaPacientesOriginal.find(p => p.runP === run);
+    if (!paciente) {
+        alert('No se encontró el paciente seleccionado.');
+        return;
+    }
+
+    const correoLegible = limpiarValorDesencriptado(await desencriptarDato(paciente.correo));
+    pacienteEditando = { ...paciente, correoLegible };
+
+    setValor('edit-pac-rut', paciente.runP_Legible);
+    setValor('edit-pac-tel', limpiarValorDesencriptado(paciente.telefono_Legible));
+    setValor('edit-pac-nombre', paciente.nombre);
+    setValor('edit-pac-apPaterno', paciente.apellidoPaterno);
+    setValor('edit-pac-apMaterno', paciente.apellidoMaterno);
+    setValor('edit-pac-genero', ['M', 'F', 'O'].includes(paciente.genero) ? paciente.genero : 'M');
+    setValor('edit-pac-correo', correoLegible);
+    setValor('edit-pac-password', '');
+    setValor('edit-pac-edad', paciente.edad);
+    setValor('edit-pac-altura', paciente.altura);
+    setValor('edit-pac-peso', paciente.peso);
+
+    document.getElementById('modal-editar-paciente').style.display = 'flex';
+}
+
+function cerrarModalEditarPaciente() {
+    document.getElementById('modal-editar-paciente').style.display = 'none';
+    document.getElementById('form-editar-paciente').reset();
+    pacienteEditando = null;
+}
+
+async function guardarEdicionPaciente() {
+    if (!pacienteEditando) return;
+
+    const paciente = pacienteEditando;
+    const telInput = document.getElementById('edit-pac-tel').value.trim();
+    const nombreInput = document.getElementById('edit-pac-nombre').value.trim();
+    const apPaternoInput = document.getElementById('edit-pac-apPaterno').value.trim();
+    const apMaternoInput = document.getElementById('edit-pac-apMaterno').value.trim();
+    const generoInput = document.getElementById('edit-pac-genero').value;
+    const correoInput = document.getElementById('edit-pac-correo').value.trim();
+    const passInput = document.getElementById('edit-pac-password').value.trim();
+    const edadInput = document.getElementById('edit-pac-edad').value;
+    const alturaInput = document.getElementById('edit-pac-altura').value;
+    const pesoInput = document.getElementById('edit-pac-peso').value;
+    const boton = document.getElementById('btn-guardar-edicion-paciente');
+
+    if (!telInput || !nombreInput || !apPaternoInput) {
+        alert('Por favor, completa Teléfono, Nombre y Apellido Paterno.');
+        return;
+    }
+
+    if (boton) {
+        boton.disabled = true;
+        boton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando...';
+    }
+
+    try {
+        const telefonoEncriptado = await encriptarDato(telInput);
+        const correoEncriptado = correoInput ? await encriptarDato(correoInput) : (paciente.correo || null);
+        const passwordEncriptado = passInput ? await encriptarDato(passInput) : paciente.password;
+
+        const pacienteData = {
+            runP: paciente.runP,
+            nombre: nombreInput,
+            apellidoPaterno: apPaternoInput,
+            apellidoMaterno: apMaternoInput,
+            correo: correoEncriptado,
+            password: passwordEncriptado,
+            genero: generoInput,
+            edad: edadInput ? parseInt(edadInput) : null,
+            altura: alturaInput ? parseInt(alturaInput) : null,
+            peso: pesoInput ? parseInt(pesoInput) : null,
+            telefono: telefonoEncriptado
+        };
+
+        const res = await fetch(`${CRUD_API_URL}/pacientes/${encodeURIComponent(paciente.runP)}`, {
+            method: 'PUT',
+            headers: getJsonHeaders(),
+            body: JSON.stringify(pacienteData)
+        });
+
+        if (res.ok) {
+            alert('Paciente actualizado correctamente.');
+            cerrarModalEditarPaciente();
+            cargarPacientesAdmin();
+        } else {
+            const mensaje = await obtenerMensajeError(res);
+            alert(`No se pudo actualizar el paciente. ${mensaje}`);
+        }
+    } catch (errorSeguridad) {
+        console.error(errorSeguridad);
+        alert('No se pudo actualizar el paciente. El motor de encriptación no respondió.');
+    } finally {
+        if (boton) {
+            boton.disabled = false;
+            boton.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Guardar Cambios';
+        }
+    }
+}
+
+async function eliminarPaciente(runCodificado) {
+    const run = decodeURIComponent(runCodificado);
+    const paciente = listaPacientesOriginal.find(p => p.runP === run);
+    if (!paciente) {
+        alert('No se encontró el paciente seleccionado.');
+        return;
+    }
+
+    const nombreCompleto = `${paciente.nombre || ''} ${paciente.apellidoPaterno || ''} ${paciente.apellidoMaterno || ''}`.trim();
+    if (!confirm(`¿Eliminar definitivamente al paciente ${nombreCompleto || paciente.runP_Legible}?\nEsta acción no se puede deshacer.`)) return;
+
+    try {
+        const res = await fetch(`${CRUD_API_URL}/pacientes/${encodeURIComponent(run)}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders()
+        });
+
+        if (res.ok) {
+            alert('Paciente eliminado correctamente.');
+            cargarPacientesAdmin();
+        } else {
+            const mensaje = await obtenerMensajeError(res);
+            alert(`No se pudo eliminar el paciente. ${mensaje}`);
+        }
+    } catch (error) {
+        console.error(error);
+        alert('No se pudo conectar con el servidor para eliminar el paciente.');
+    }
+}
+
 // ==========================================
 // MÓDULO: EMPLEADOS 
 // ==========================================
@@ -262,14 +427,15 @@ function renderEmpleados(lista) {
         else if (emp.rolIdRol === 3) { rol = 'Autorizador'; badgeClass = 'bg-primary'; }
         else if (emp.rolIdRol === 4) { rol = 'Cuidador'; badgeClass = 'bg-secondary'; }
 
+        const runCodificado = encodeURIComponent(emp.run || '');
         const fila = `<tr>
             <td>${emp.rutLegible}</td>
             <td>${emp.nombre || 'N/A'}</td>
             <td>${apP} ${apM}</td>
             <td><span class="badge ${badgeClass}">${rol}</span></td>
-            <td>
-                <button class="btn-action outline">Editar</button> 
-                <button class="btn-action danger"><i class="fa-solid fa-trash"></i></button>
+            <td style="white-space: nowrap;">
+                <button class="btn-action outline" onclick="abrirModalEditarEmpleado('${runCodificado}')"><i class="fa-solid fa-pen"></i> Editar</button> 
+                <button class="btn-action danger" onclick="eliminarEmpleado('${runCodificado}')"><i class="fa-solid fa-trash"></i></button>
             </td>
         </tr>`;
         tbody.insertAdjacentHTML('beforeend', fila);
@@ -348,5 +514,127 @@ async function guardarNuevoEmpleado() {
     } catch(errorSeguridad) {
         console.error(errorSeguridad);
         alert("⚠️ ALERTA DE SEGURIDAD: No se pudo conectar con el motor de encriptación. Guardado bloqueado.");
+    }
+}
+
+async function abrirModalEditarEmpleado(runCodificado) {
+    const run = decodeURIComponent(runCodificado);
+    const empleado = listaEmpleadosOriginal.find(e => e.run === run);
+    if (!empleado) {
+        alert('No se encontró el empleado seleccionado.');
+        return;
+    }
+
+    const correoLegible = limpiarValorDesencriptado(await desencriptarDato(empleado.correo));
+    empleadoEditando = { ...empleado, correoLegible };
+
+    setValor('edit-emp-rut', empleado.rutLegible);
+    setValor('edit-emp-nombre', empleado.nombre);
+    setValor('edit-emp-apPaterno', empleado.apellidoPaterno);
+    setValor('edit-emp-apMaterno', empleado.apellidoMaterno);
+    setValor('edit-emp-correo', correoLegible);
+    setValor('edit-emp-password', '');
+    setValor('edit-emp-rol', [2, 3, 4].includes(empleado.rolIdRol) ? empleado.rolIdRol : 2);
+    setValor('edit-emp-sucursal', empleado.sucursalIdSucursal || 1);
+
+    document.getElementById('modal-editar-empleado').style.display = 'flex';
+}
+
+function cerrarModalEditarEmpleado() {
+    document.getElementById('modal-editar-empleado').style.display = 'none';
+    document.getElementById('form-editar-empleado').reset();
+    empleadoEditando = null;
+}
+
+async function guardarEdicionEmpleado() {
+    if (!empleadoEditando) return;
+
+    const empleado = empleadoEditando;
+    const nombreInput = document.getElementById('edit-emp-nombre').value.trim();
+    const apPaternoInput = document.getElementById('edit-emp-apPaterno').value.trim();
+    const apMaternoInput = document.getElementById('edit-emp-apMaterno').value.trim();
+    const correoInput = document.getElementById('edit-emp-correo').value.trim();
+    const passwordInput = document.getElementById('edit-emp-password').value.trim();
+    const rolInput = document.getElementById('edit-emp-rol').value;
+    const sucursalInput = document.getElementById('edit-emp-sucursal').value;
+    const boton = document.getElementById('btn-guardar-edicion-empleado');
+
+    if (!nombreInput || !apPaternoInput) {
+        alert('Por favor, completa Nombre y Apellido Paterno.');
+        return;
+    }
+
+    if (boton) {
+        boton.disabled = true;
+        boton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando...';
+    }
+
+    try {
+        const correoEncriptado = correoInput ? await encriptarDato(correoInput) : (empleado.correo || null);
+        const passwordEncriptado = passwordInput ? await encriptarDato(passwordInput) : empleado.password;
+
+        const empleadoData = {
+            run: empleado.run,
+            nombre: nombreInput,
+            apellidoPaterno: apPaternoInput,
+            apellidoMaterno: apMaternoInput,
+            correo: correoEncriptado,
+            password: passwordEncriptado,
+            rolIdRol: parseInt(rolInput),
+            sucursalIdSucursal: parseInt(sucursalInput)
+        };
+
+        const res = await fetch(`${CRUD_API_URL}/empleados/${encodeURIComponent(empleado.run)}`, {
+            method: 'PUT',
+            headers: getJsonHeaders(),
+            body: JSON.stringify(empleadoData)
+        });
+
+        if (res.ok) {
+            alert('Empleado actualizado correctamente.');
+            cerrarModalEditarEmpleado();
+            cargarEmpleadosAdmin();
+        } else {
+            const mensaje = await obtenerMensajeError(res);
+            alert(`No se pudo actualizar el empleado. ${mensaje}`);
+        }
+    } catch (errorSeguridad) {
+        console.error(errorSeguridad);
+        alert('No se pudo actualizar el empleado. El motor de encriptación no respondió.');
+    } finally {
+        if (boton) {
+            boton.disabled = false;
+            boton.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Guardar Cambios';
+        }
+    }
+}
+
+async function eliminarEmpleado(runCodificado) {
+    const run = decodeURIComponent(runCodificado);
+    const empleado = listaEmpleadosOriginal.find(e => e.run === run);
+    if (!empleado) {
+        alert('No se encontró el empleado seleccionado.');
+        return;
+    }
+
+    const nombreCompleto = `${empleado.nombre || ''} ${empleado.apellidoPaterno || ''} ${empleado.apellidoMaterno || ''}`.trim();
+    if (!confirm(`¿Eliminar definitivamente al empleado ${nombreCompleto || empleado.rutLegible}?\nEsta acción no se puede deshacer.`)) return;
+
+    try {
+        const res = await fetch(`${CRUD_API_URL}/empleados/${encodeURIComponent(run)}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders()
+        });
+
+        if (res.ok) {
+            alert('Empleado eliminado correctamente.');
+            cargarEmpleadosAdmin();
+        } else {
+            const mensaje = await obtenerMensajeError(res);
+            alert(`No se pudo eliminar el empleado. ${mensaje}`);
+        }
+    } catch (error) {
+        console.error(error);
+        alert('No se pudo conectar con el servidor para eliminar el empleado.');
     }
 }

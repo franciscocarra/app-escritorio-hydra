@@ -1,24 +1,16 @@
-document.addEventListener("DOMContentLoaded", () => {
-    cargarDatosMedico();
+let catalogoProtesis = [];
+let pacientesProtesis = [];
+let enviandoProtesis = false;
 
-    // MAGIA: Si el médico viene desde el perfil de un paciente, autocompletamos el RUT
-    const pacienteGuardado = localStorage.getItem('pacienteActivo');
-    if (pacienteGuardado) {
-        const paciente = JSON.parse(pacienteGuardado);
-        const inputRut = document.getElementById('solicitud-rut');
-        
-        if(inputRut) {
-            inputRut.value = paciente.rut; // Rellena el RUT automáticamente
-            inputRut.style.backgroundColor = "#f1f5f9"; // Le da un tono gris
-            inputRut.readOnly = true; // Evita que el médico lo borre por error
-        }
-    }
+document.addEventListener('DOMContentLoaded', async () => {
+    cargarDatosMedico();
+    await Promise.all([cargarCatalogoProtesis(), cargarPacientesProtesis()]);
+    autocompletarPacienteActivo();
 });
 
-// 1. Mostrar nombre dinámico del Médico en la sesión activa
 function cargarDatosMedico() {
     const usuarioString = localStorage.getItem('hydraUser');
-    if(usuarioString) {
+    if (usuarioString) {
         const usuario = JSON.parse(usuarioString);
         document.getElementById('doc-name-sidebar').innerText = `Dr. ${usuario.nombre} ${usuario.apellidoPaterno}`;
     } else {
@@ -26,7 +18,6 @@ function cargarDatosMedico() {
     }
 }
 
-// 2. Validación de RUT Chileno (Algoritmo Oficial Módulo 11)
 function validarRutChileno(rutCompleto) {
     let valor = rutCompleto.replace(/\./g, '').replace(/-/g, '');
     if (valor.length < 8) return false;
@@ -43,7 +34,72 @@ function validarRutChileno(rutCompleto) {
     return dvEsperado.toString() === dv;
 }
 
-// 3. Control del Modal de Solicitudes
+function normalizarRut(valor) {
+    return String(valor || '').replace(/\./g, '').replace(/-/g, '').trim().toUpperCase();
+}
+
+async function desencriptarProtesis(valor) {
+    if (!valor) return '';
+    try {
+        const texto = await window.hydraAPI.decrypt(valor);
+        return String(texto || '').replace(/"/g, '').trim();
+    } catch (e) {
+        return '';
+    }
+}
+
+async function cargarCatalogoProtesis() {
+    try {
+        const data = await window.hydraAPI.getCatalogoProtesis();
+        catalogoProtesis = Array.isArray(data) ? data : [];
+    } catch (e) {
+        console.error('No se pudo cargar el catálogo de prótesis:', e);
+        catalogoProtesis = [];
+    }
+}
+
+async function cargarPacientesProtesis() {
+    try {
+        const data = await window.hydraAPI.getPacientes();
+        const pacientes = Array.isArray(data) ? data : [];
+        pacientesProtesis = await Promise.all(pacientes.map(async (p) => ({
+            rut: await desencriptarProtesis(p.runP),
+            runP: p.runP
+        })));
+    } catch (e) {
+        console.error('No se pudo cargar la lista de pacientes:', e);
+        pacientesProtesis = [];
+    }
+}
+
+function autocompletarPacienteActivo() {
+    const guardado = localStorage.getItem('pacienteActivo');
+    if (!guardado) return;
+    const paciente = JSON.parse(guardado);
+    const inputRut = document.getElementById('solicitud-rut');
+    if (!inputRut || !paciente.rut) return;
+    inputRut.value = paciente.rut;
+    inputRut.style.backgroundColor = '#f1f5f9';
+    inputRut.readOnly = true;
+}
+
+function buscarItemPorModelo(modelo) {
+    const valor = String(modelo || '').toLowerCase();
+    let clave = '';
+    if (valor.includes('rx-7') || valor.includes('rx7')) clave = 'rx-7';
+    else if (valor.includes('gorila')) clave = 'gorila';
+    else if (valor.includes('mantis')) clave = 'mantis';
+    else if (valor.includes('monocable')) clave = 'monocable';
+
+    if (!clave) return null;
+
+    return catalogoProtesis.find((item) => {
+        const nombre = String(item.nombre || '').toLowerCase();
+        if (clave === 'rx-7') return nombre.includes('rx-7') || nombre.includes('rx7');
+        return nombre.includes(clave);
+    }) || null;
+}
+
 function abrirModalSolicitud(nombreModelo) {
     document.getElementById('nombre-modelo-solicitud').innerText = nombreModelo;
     document.getElementById('modal-solicitud').style.display = 'flex';
@@ -55,41 +111,115 @@ function cerrarModalSolicitud() {
     document.getElementById('form-solicitud').reset();
 }
 
-// 4. Envío de datos de Solicitud
-function enviarSolicitud() {
+async function resolverPaciente(rut) {
+    const normalizado = normalizarRut(rut);
+    const guardado = localStorage.getItem('pacienteActivo');
+    if (guardado) {
+        const paciente = JSON.parse(guardado);
+        if (paciente.rutEnc && normalizarRut(paciente.rut) === normalizado) {
+            return paciente.rutEnc;
+        }
+    }
+
+    let encontrado = pacientesProtesis.find((p) => normalizarRut(p.rut) === normalizado);
+    if (encontrado) return encontrado.runP;
+
+    await cargarPacientesProtesis();
+    encontrado = pacientesProtesis.find((p) => normalizarRut(p.rut) === normalizado);
+    return encontrado ? encontrado.runP : null;
+}
+
+async function resolverEmpleadoRun(usuario) {
+    const runGuardado = String(usuario && usuario.run ? usuario.run : '').trim();
+    if (runGuardado.length >= 40) return runGuardado;
+
+    let empleados = [];
+    try {
+        const data = await window.hydraAPI.getEmpleados();
+        empleados = Array.isArray(data) ? data : [];
+    } catch (e) {
+        empleados = [];
+    }
+
+    for (const emp of empleados) {
+        const runPlano = await desencriptarProtesis(emp.run);
+        if (runGuardado && normalizarRut(runPlano) === normalizarRut(runGuardado)) {
+            return emp.run;
+        }
+    }
+
+    const correoGuardado = String(usuario && (usuario.email || usuario.correo) ? (usuario.email || usuario.correo) : '').toLowerCase();
+    if (correoGuardado) {
+        for (const emp of empleados) {
+            const correo = await desencriptarProtesis(emp.correo);
+            if (String(correo || '').trim().toLowerCase() === correoGuardado) {
+                return emp.run;
+            }
+        }
+    }
+
+    return runGuardado;
+}
+
+async function enviarSolicitud() {
+    if (enviandoProtesis) return;
+
     document.getElementById('error-rut-solicitud').style.display = 'none';
-    
+
     const rut = document.getElementById('solicitud-rut').value.trim();
     const obs = document.getElementById('solicitud-obs').value.trim();
     const modelo = document.getElementById('nombre-modelo-solicitud').innerText;
 
-    if(!rut || !obs) {
-        alert("Por favor, rellene todos los campos de la orden médica.");
+    if (!rut || !obs) {
+        alert('Por favor, rellene todos los campos de la orden médica.');
         return;
     }
 
-    if(!validarRutChileno(rut)) {
+    if (!validarRutChileno(rut)) {
         document.getElementById('error-rut-solicitud').style.display = 'block';
         return;
     }
 
-    // ==========================================
-    // NUEVO: ENVIAR AL BUCKET DEL AUTORIZADOR
-    // ==========================================
-    // Asignamos un costo simulado dependiendo del modelo para que el Autorizador lo vea
-    let costoEstimado = "$2.800.000";
-    if (modelo.includes("RX-7")) costoEstimado = "$4.500.000";
-    if (modelo.includes("Titan")) costoEstimado = "$5.200.000";
+    const item = buscarItemPorModelo(modelo);
+    if (!item) {
+        alert('El modelo seleccionado no está disponible en el catálogo. Recargue la página e intente nuevamente.');
+        return;
+    }
 
-    let solicitudesGlobales = JSON.parse(localStorage.getItem('bucketSolicitudesPendientes')) || [];
-    solicitudesGlobales.push({
-        rut: rut,
-        modelo: modelo,
-        justificacion: obs,
-        costo: costoEstimado
-    });
-    localStorage.setItem('bucketSolicitudesPendientes', JSON.stringify(solicitudesGlobales));
+    const usuario = JSON.parse(localStorage.getItem('hydraUser') || 'null');
+    if (!usuario) {
+        alert('No se pudo identificar al médico que realiza la solicitud.');
+        return;
+    }
 
-    alert(`¡Orden de manufactura enviada!\nLa prótesis ${modelo} quedó en estado 'Pendiente' en el panel del Autorizador.`);
-    cerrarModalSolicitud();
+    enviandoProtesis = true;
+    try {
+        const [pacienteRun, empleadoRun] = await Promise.all([
+            resolverPaciente(rut),
+            resolverEmpleadoRun(usuario)
+        ]);
+
+        if (!pacienteRun) {
+            alert('No se encontró un paciente registrado con ese RUN.');
+            return;
+        }
+        if (!empleadoRun) {
+            alert('No se pudo identificar al médico en el sistema.');
+            return;
+        }
+
+        await window.hydraAPI.crearSolicitudProtesis({
+            pacienteRunP: pacienteRun,
+            empleadoRun: empleadoRun,
+            stockProtesisIdItem: item.idItem,
+            justificacion: obs
+        });
+
+        alert(`Orden de manufactura enviada.\nLa prótesis ${modelo} quedó en estado Pendiente en el panel del Autorizador.`);
+        cerrarModalSolicitud();
+    } catch (e) {
+        alert('No se pudo enviar la solicitud: ' + (e && e.message ? e.message : 'error desconocido'));
+    } finally {
+        enviandoProtesis = false;
+    }
 }

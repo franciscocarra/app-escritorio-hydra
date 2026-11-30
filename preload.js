@@ -1,6 +1,6 @@
 const { contextBridge } = require('electron');
 
-const CRUD_URL = 'https://hydra-crud.onrender.com';
+const CRUD_URL = process.env.HYDRA_CRUD_URL || 'https://hydra-crud.onrender.com';
 const SECURITY_URL = 'https://hydra-arm-security.onrender.com';
 const REALTIME_URL = 'https://hydra-realtime.onrender.com';
 const GEO_URL = 'https://geolocalizaci-n-1.onrender.com';
@@ -11,6 +11,34 @@ async function geoCall(path) {
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Geo HTTP ${res.status}`);
   return res.json();
+}
+
+async function protesisCall(path, options = {}) {
+  const token = localStorage.getItem('hydra_token');
+  const res = await fetch(`${CRUD_URL}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+      ...(options.headers || {})
+    }
+  });
+
+  const texto = await res.text();
+  let data = null;
+  if (texto) {
+    try {
+      data = JSON.parse(texto);
+    } catch (e) {
+      data = texto;
+    }
+  }
+
+  if (!res.ok) {
+    const mensaje = data && typeof data === 'object' && data.error ? data.error : `HTTP ${res.status}`;
+    throw new Error(mensaje);
+  }
+  return data;
 }
 
 function getBaseUrl(endpoint) {
@@ -93,24 +121,58 @@ contextBridge.exposeInMainWorld('hydraAPI', {
     }
   },
 
-  // ── Login (JWT) ──
+  // ── Login (JWT con fallback al endpoint legacy de empleados) ──
   async login(email, password, rol, runP) {
-    const res = await fetch(`${SECURITY_URL}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, rol, runP })
-    });
+    const correo = String(email || '').trim();
+    const clave = String(password || '');
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Login fallo');
+    try {
+      const res = await fetch(`${SECURITY_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: correo, password: clave, rol, runP })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        localStorage.setItem('hydra_token', data.accessToken);
+        localStorage.setItem('hydra_refresh', data.refreshToken);
+        localStorage.setItem('hydraUser', JSON.stringify({ email: correo, role: data.role }));
+        return data;
+      }
+    } catch (e) {
+      // El backend principal no expone AuthController; continuamos con el fallback.
     }
 
-    const data = await res.json();
-    localStorage.setItem('hydra_token', data.accessToken);
-    localStorage.setItem('hydra_refresh', data.refreshToken);
-    localStorage.setItem('hydraUser', JSON.stringify({ email, role: data.role }));
-    return data;
+    const empRes = await fetch(`${CRUD_URL}/api/empleados`);
+    if (!empRes.ok) throw new Error('No se pudo validar el usuario');
+
+    const empleados = await empRes.json();
+    const desencriptar = async (valor) => {
+      if (!valor) return '';
+      const res = await fetch(`${SECURITY_URL}/api/user/cripto/decrypt?codigo=${encodeURIComponent(valor)}`);
+      if (!res.ok) return String(valor);
+      return (await res.text()).replace(/"/g, '').trim();
+    };
+
+    for (const emp of Array.isArray(empleados) ? empleados : []) {
+      const correoEmp = await desencriptar(emp.correo);
+      if (correoEmp.toLowerCase() !== correo.toLowerCase()) continue;
+      const passEmp = await desencriptar(emp.password);
+      if (passEmp !== clave) continue;
+
+      const role = emp.rolIdRol === 1 ? 'ADMIN'
+        : emp.rolIdRol === 2 ? 'MEDICO'
+        : emp.rolIdRol === 3 ? 'AUTORIZADOR'
+        : emp.rolIdRol === 4 ? 'CUIDADOR'
+        : 'MEDICO';
+      localStorage.removeItem('hydra_token');
+      localStorage.removeItem('hydra_refresh');
+      localStorage.setItem('hydraUser', JSON.stringify({ ...emp, email: correoEmp, role }));
+      return { role, roleId: emp.rolIdRol, usuario: emp, fallback: true };
+    }
+
+    throw new Error('Correo o contraseña incorrectos.');
   },
 
   // ── Logout ──
@@ -336,7 +398,68 @@ contextBridge.exposeInMainWorld('hydraAPI', {
     return true;
   },
 
+  // ── Recetas emitidas (hydra_crud) ──
+  async emitirReceta(data) {
+    const resp = await this.apiCall('/api/recetas-emitidas/emitir', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+    if (resp && resp.error) throw new Error(resp.error);
+    return resp;
+  },
+
+  async getRecetas(run, estado) {
+    const params = new URLSearchParams();
+    if (run) params.set('run', run);
+    if (estado) params.set('estado', estado);
+    const suffix = params.toString() ? `?${params.toString()}` : '';
+    const resp = await this.apiCall(`/api/recetas-emitidas${suffix}`);
+    if (resp && resp.error) throw new Error(resp.error);
+    return Array.isArray(resp) ? resp : [];
+  },
+
+  async cambiarEstadoReceta(id, estado, motivo, autorizador) {
+    const resp = await this.apiCall(`/api/recetas-emitidas/${id}/estado`, {
+      method: 'PATCH',
+      body: JSON.stringify({ estado, motivo, autorizador })
+    });
+    if (resp && resp.error) throw new Error(resp.error);
+    return resp;
+  },
+
   // ── Geolocalización (servicio geolocalizaci-n) ──
+  // Prótesis
+  async getCatalogoProtesis() {
+    return protesisCall('/api/protesis-gestion/catalogo');
+  },
+
+  async getSolicitudesProtesisPendientes() {
+    return protesisCall('/api/protesis-gestion/pendientes');
+  },
+
+  async getProtesisPaciente(runP) {
+    return protesisCall(`/api/protesis-gestion/paciente/${encodeURIComponent(runP)}`);
+  },
+
+  async crearSolicitudProtesis(data) {
+    return protesisCall('/api/protesis-gestion/solicitudes', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  },
+
+  async aprobarSolicitudProtesis(id) {
+    return protesisCall(`/api/protesis-gestion/solicitudes/${id}/aprobar`, {
+      method: 'POST'
+    });
+  },
+
+  async rechazarSolicitudProtesis(id) {
+    return protesisCall(`/api/protesis-gestion/solicitudes/${id}/rechazar`, {
+      method: 'POST'
+    });
+  },
+
   async getUbicacionActual(runP) {
     return geoCall(`/api/geolocalizacion/${encodeURIComponent(runP)}`);
   },

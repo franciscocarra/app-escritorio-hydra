@@ -154,6 +154,81 @@
             </div>
         </div>
 
+        <div id="modal-editar-paciente" class="modal-overlay" style="display: none;">
+            <div class="modal-content" style="width: 600px;">
+                <h2 style="margin-top: 0; color: var(--text-main);"><i class="fa-solid fa-pen"></i> Editar Paciente</h2>
+                <span style="color: var(--text-muted); font-size: 13px;">El RUT no se puede modificar. Deja la contraseña en blanco para mantener la actual.</span>
+                
+                <form id="form-editar-paciente" onsubmit="event.preventDefault(); guardarEdicionPaciente();" style="margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div><label style="font-size: 12px; font-weight: bold;">RUT (RUN)</label><input type="text" id="edit-pac-rut" class="form-input" readonly style="background-color: #f1f5f9;"></div>
+                    <div><label style="font-size: 12px; font-weight: bold;">Teléfono</label><input type="text" id="edit-pac-tel" class="form-input" placeholder="Ej: +56912345678" required></div>
+                    
+                    <div><label style="font-size: 12px; font-weight: bold;">Nombre</label><input type="text" id="edit-pac-nombre" class="form-input" placeholder="Ej: Juan" required></div>
+                    <div><label style="font-size: 12px; font-weight: bold;">Género</label>
+                        <select id="edit-pac-genero" class="form-input">
+                            <option value="M">Masculino</option>
+                            <option value="F">Femenino</option>
+                            <option value="O">Otro</option>
+                        </select>
+                    </div>
+
+                    <div><label style="font-size: 12px; font-weight: bold;">Apellido Paterno</label><input type="text" id="edit-pac-apPaterno" class="form-input" placeholder="Ej: Pérez" required></div>
+                    <div><label style="font-size: 12px; font-weight: bold;">Apellido Materno</label><input type="text" id="edit-pac-apMaterno" class="form-input" placeholder="Ej: Soto" required></div>
+                    
+                    <div style="grid-column: span 2;"><label style="font-size: 12px; font-weight: bold;">Correo Electrónico</label><input type="email" id="edit-pac-correo" class="form-input" placeholder="ejemplo@correo.com"></div>
+                    <div style="grid-column: span 2;"><label style="font-size: 12px; font-weight: bold;">Nueva Contraseña (Opcional)</label><input type="password" id="edit-pac-password" class="form-input" placeholder="Dejar en blanco para mantener la actual"></div>
+                    
+                    <div><label style="font-size: 12px; font-weight: bold;">Edad</label><input type="number" id="edit-pac-edad" class="form-input" placeholder="Años"></div>
+                    <div>
+                        <div style="display: flex; gap: 10px;">
+                            <div style="flex: 1;"><label style="font-size: 12px; font-weight: bold;">Altura (cm)</label><input type="number" id="edit-pac-altura" class="form-input" placeholder="Ej: 175"></div>
+                            <div style="flex: 1;"><label style="font-size: 12px; font-weight: bold;">Peso (kg)</label><input type="number" id="edit-pac-peso" class="form-input" placeholder="Ej: 70"></div>
+                        </div>
+                    </div>
+                </form>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 25px;">
+                    <button class="btn-action outline" onclick="cerrarModalEditarPaciente()">Cancelar</button>
+                    <button class="btn-action" id="btn-guardar-edicion-paciente" style="background-color: var(--success);" onclick="guardarEdicionPaciente()"><i class="fa-solid fa-floppy-disk"></i> Guardar Cambios</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="modal-editar-empleado" class="modal-overlay" style="display: none;">
+            <div class="modal-content" style="width: 600px;">
+                <h2 style="margin-top: 0; color: var(--text-main);"><i class="fa-solid fa-pen"></i> Editar Empleado</h2>
+                <span style="color: var(--text-muted); font-size: 13px;">El RUT no se puede modificar. Deja la contraseña en blanco para mantener la actual.</span>
+                
+                <form id="form-editar-empleado" onsubmit="event.preventDefault(); guardarEdicionEmpleado();" style="margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div><label style="font-size: 12px; font-weight: bold;">RUT (RUN)</label><input type="text" id="edit-emp-rut" class="form-input" readonly style="background-color: #f1f5f9;"></div>
+                    <div><label style="font-size: 12px; font-weight: bold;">Nombre</label><input type="text" id="edit-emp-nombre" class="form-input" placeholder="Ej: Carlos" required></div>
+                    
+                    <div><label style="font-size: 12px; font-weight: bold;">Apellido Paterno</label><input type="text" id="edit-emp-apPaterno" class="form-input" placeholder="Ej: Silva" required></div>
+                    <div><label style="font-size: 12px; font-weight: bold;">Apellido Materno</label><input type="text" id="edit-emp-apMaterno" class="form-input" placeholder="Ej: Rojas" required></div>
+                    
+                    <div style="grid-column: span 2;"><label style="font-size: 12px; font-weight: bold;">Correo Electrónico</label><input type="email" id="edit-emp-correo" class="form-input" placeholder="ejemplo@hospital.cl" required></div>
+                    
+                    <div><label style="font-size: 12px; font-weight: bold;">Nueva Contraseña (Opcional)</label><input type="password" id="edit-emp-password" class="form-input" placeholder="Dejar en blanco para mantener la actual"></div>
+                    
+                    <div>
+                        <label style="font-size: 12px; font-weight: bold;">Rol del Empleado</label>
+                        <select id="edit-emp-rol" class="form-input" required>
+                            <option value="2">Médico</option>
+                            <option value="3">Autorizador</option>
+                            <option value="4">Cuidador</option>
+                        </select>
+                    </div>
+                    
+                    <div style="grid-column: span 2;"><label style="font-size: 12px; font-weight: bold;">ID Sucursal</label><input type="number" id="edit-emp-sucursal" class="form-input" placeholder="Ej: 1" required></div>
+                </form>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 25px;">
+                    <button class="btn-action outline" onclick="cerrarModalEditarEmpleado()">Cancelar</button>
+                    <button class="btn-action" id="btn-guardar-edicion-empleado" style="background-color: var(--success);" onclick="guardarEdicionEmpleado()"><i class="fa-solid fa-floppy-disk"></i> Guardar Cambios</button>
+                </div>
+            </div>
+        </div>
+
     </div> 
     
     <script src="../js/admin.js"></script>

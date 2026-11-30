@@ -35,39 +35,11 @@
                 </div>
             </header>
 
-            <div class="grid-protesis">
-                <div class="card-protesis">
-                    <div class="img-protesis"><i class="fa-solid fa-hand-sparkles"></i></div>
-                    <span class="tag-protesis">Transradial Avanzada</span>
-                    <h3>Hydra Biónica RX-7</h3>
-                    <p>Prótesis robótica con 5 grados de libertad, conexión mioeléctrica de alta precisión y retroalimentación háptica.</p>
-                    <button class="btn-solicitar" onclick="abrirModalSolicitud('Hydra Biónica RX-7')">Solicitar Protesis</button>
-                </div>
-                
-                <div class="card-protesis">
-                    <div class="img-protesis"><i class="fa-solid fa-hand-fist"></i></div>
-                    <span class="tag-protesis">Ciberware de Impacto</span>
-                    <h3>Brazos de Gorila</h3>
-                    <p>Reemplazo ligero y eficiente diseñado para el combate pesado. Incrementa la fuerza física pasiva y permite derribar puertas blindadas.</p>
-                    <button class="btn-solicitar" onclick="abrirModalSolicitud('Brazos de Gorila')">Solicitar Protesis</button>
-                </div>
-                
-                <div class="card-protesis">
-                    <div class="img-protesis"><i class="fa-solid fa-gavel"></i></div>
-                    <span class="tag-protesis">Ciberware de Filo</span>
-                    <h3>Garras de Mantis</h3>
-                    <p>Cuchillas letales ocultas en los antebrazos. Ideales para ataques rápidos, estocadas aéreas y rebanar enemigos en milisegundos.</p>
-                    <button class="btn-solicitar" onclick="abrirModalSolicitud('Garras de Mantis')">Solicitar Protesis</button>
-                </div>
-
-                <div class="card-protesis">
-                    <div class="img-protesis"><i class="fa-solid fa-cable-car"></i></div>
-                    <span class="tag-protesis">Ciberware de Red / Laceración</span>
-                    <h3>Monocable Técnico</h3>
-                    <p>Fibra nanométrica brillante alojada en la muñeca. Funciona como un látigo mortal de medio alcance y permite hackeos rápidos a distancia.</p>
-                    <button class="btn-solicitar" onclick="abrirModalSolicitud('Monocable Técnico')">Solicitar Protesis</button>
-                </div>
- 
+            <div class="grid-protesis" id="grid-protesis">
+                <div style="color:var(--text-muted);font-size:13px;">Cargando catálogo...</div>
+            </div>
+        </div>
+    </div>
 
     <div id="modal-solicitud" class="modal-overlay" style="display: none;">
         <div class="modal-content">

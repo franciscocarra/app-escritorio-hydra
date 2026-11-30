@@ -13,12 +13,31 @@ async function geoCall(path) {
   return res.json();
 }
 
+function formDataCatalogo(payload) {
+  const form = new FormData();
+  form.append('nombre', String(payload.nombre ?? ''));
+  form.append('descripcion', String(payload.descripcion ?? ''));
+  form.append('stock', String(payload.stock ?? 0));
+  form.append('stockMinimo', String(payload.stockMinimo ?? 0));
+  form.append('tipoId', String(payload.tipoId ?? ''));
+  if (payload.clinicaId != null && String(payload.clinicaId) !== '') {
+    form.append('clinicaId', String(payload.clinicaId));
+  }
+  if (payload.imagenBase64) {
+    const bytes = Buffer.from(payload.imagenBase64, 'base64');
+    const blob = new Blob([bytes], { type: payload.imagenTipo || 'application/octet-stream' });
+    form.append('imagen', blob, payload.imagenNombre || 'imagen');
+  }
+  return form;
+}
+
 async function protesisCall(path, options = {}) {
   const token = localStorage.getItem('hydra_token');
+  const esForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const res = await fetch(`${CRUD_URL}${path}`, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      ...(esForm ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
       ...(options.headers || {})
     }
@@ -69,8 +88,9 @@ contextBridge.exposeInMainWorld('hydraAPI', {
     const url = `${baseUrl}${endpoint}`;
 
     const token = localStorage.getItem('hydra_token');
+    const esForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers = {
-      'Content-Type': 'application/json',
+      ...(esForm ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
       ...options.headers
     };
@@ -435,6 +455,34 @@ contextBridge.exposeInMainWorld('hydraAPI', {
   // Prótesis
   async getCatalogoProtesis() {
     return protesisCall('/api/protesis-gestion/catalogo');
+  },
+
+  async getTiposProtesis() {
+    return protesisCall('/api/protesis-gestion/catalogo/tipos');
+  },
+
+  async getClinicasProtesis() {
+    return protesisCall('/api/protesis-gestion/catalogo/clinicas');
+  },
+
+  async crearCatalogoProtesis(payload) {
+    return protesisCall('/api/protesis-gestion/catalogo', {
+      method: 'POST',
+      body: formDataCatalogo(payload)
+    });
+  },
+
+  async actualizarCatalogoProtesis(idItem, payload) {
+    return protesisCall(`/api/protesis-gestion/catalogo/${idItem}`, {
+      method: 'PUT',
+      body: formDataCatalogo(payload)
+    });
+  },
+
+  async eliminarCatalogoProtesis(idItem) {
+    return protesisCall(`/api/protesis-gestion/catalogo/${idItem}`, {
+      method: 'DELETE'
+    });
   },
 
   async getSolicitudesProtesisPendientes() {

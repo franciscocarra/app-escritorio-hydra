@@ -1,5 +1,6 @@
 let catalogoProtesis = [];
 let pacientesProtesis = [];
+let itemSolicitud = null;
 let enviandoProtesis = false;
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -48,6 +49,15 @@ async function desencriptarProtesis(valor) {
     }
 }
 
+function escapeHtmlProtesis(valor) {
+    return String(valor ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+}
+
 async function cargarCatalogoProtesis() {
     try {
         const data = await window.hydraAPI.getCatalogoProtesis();
@@ -56,6 +66,33 @@ async function cargarCatalogoProtesis() {
         console.error('No se pudo cargar el catálogo de prótesis:', e);
         catalogoProtesis = [];
     }
+    renderCatalogoProtesis();
+}
+
+function renderCatalogoProtesis() {
+    const grid = document.getElementById('grid-protesis');
+    if (!grid) return;
+    grid.innerHTML = '';
+    if (catalogoProtesis.length === 0) {
+        grid.innerHTML = '<div style="color:var(--text-muted);font-size:13px;">No hay prótesis disponibles.</div>';
+        return;
+    }
+    catalogoProtesis.forEach((item) => {
+        const idItem = Number(item.idItem);
+        const imagen = item.imagenUrl
+            ? `<img src="${escapeHtmlProtesis(item.imagenUrl)}" alt="${escapeHtmlProtesis(item.nombre)}">`
+            : '<i class="fa-solid fa-bolt"></i>';
+        const descripcion = item.descripcion || `Prótesis disponible para solicitud. Costo estimado: ${item.costo}.`;
+        grid.insertAdjacentHTML('beforeend', `
+            <div class="card-protesis">
+                <div class="img-protesis">${imagen}</div>
+                <span class="tag-protesis">${escapeHtmlProtesis(item.tipoNombre || 'Prótesis biónica')}</span>
+                <h3>${escapeHtmlProtesis(item.nombre)}</h3>
+                <p>${escapeHtmlProtesis(descripcion)}</p>
+                <button class="btn-solicitar" onclick="abrirModalSolicitud(${idItem})">Solicitar Protesis</button>
+            </div>
+        `);
+    });
 }
 
 async function cargarPacientesProtesis() {
@@ -83,25 +120,9 @@ function autocompletarPacienteActivo() {
     inputRut.readOnly = true;
 }
 
-function buscarItemPorModelo(modelo) {
-    const valor = String(modelo || '').toLowerCase();
-    let clave = '';
-    if (valor.includes('rx-7') || valor.includes('rx7')) clave = 'rx-7';
-    else if (valor.includes('gorila')) clave = 'gorila';
-    else if (valor.includes('mantis')) clave = 'mantis';
-    else if (valor.includes('monocable')) clave = 'monocable';
-
-    if (!clave) return null;
-
-    return catalogoProtesis.find((item) => {
-        const nombre = String(item.nombre || '').toLowerCase();
-        if (clave === 'rx-7') return nombre.includes('rx-7') || nombre.includes('rx7');
-        return nombre.includes(clave);
-    }) || null;
-}
-
-function abrirModalSolicitud(nombreModelo) {
-    document.getElementById('nombre-modelo-solicitud').innerText = nombreModelo;
+function abrirModalSolicitud(idItem) {
+    itemSolicitud = catalogoProtesis.find((item) => Number(item.idItem) === Number(idItem)) || null;
+    document.getElementById('nombre-modelo-solicitud').innerText = itemSolicitud ? itemSolicitud.nombre : '—';
     document.getElementById('modal-solicitud').style.display = 'flex';
     document.getElementById('error-rut-solicitud').style.display = 'none';
 }
@@ -180,7 +201,7 @@ async function enviarSolicitud() {
         return;
     }
 
-    const item = buscarItemPorModelo(modelo);
+    const item = itemSolicitud;
     if (!item) {
         alert('El modelo seleccionado no está disponible en el catálogo. Recargue la página e intente nuevamente.');
         return;

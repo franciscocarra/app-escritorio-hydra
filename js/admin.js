@@ -3,6 +3,9 @@
 // ==========================================
 let listaEmpleadosOriginal = [];
 let listaPacientesOriginal = []; 
+let listaProtesisOriginal = [];
+let opcionesTiposProtesis = [];
+let opcionesClinicasProtesis = [];
 let pacienteEditando = null;
 let empleadoEditando = null;
 
@@ -44,6 +47,15 @@ async function obtenerMensajeError(res) {
 
 document.addEventListener("DOMContentLoaded", () => {
     cargarPacientesAdmin();
+    const inputImagen = document.getElementById('protesis-imagen');
+    if (inputImagen) {
+        inputImagen.addEventListener('change', () => {
+            const archivo = inputImagen.files && inputImagen.files[0];
+            if (!archivo) return;
+            const preview = document.getElementById('protesis-imagen-preview');
+            if (preview) preview.innerHTML = `<img src="${URL.createObjectURL(archivo)}" alt="Vista previa" style="max-width:100%;max-height:160px;object-fit:contain;border-radius:8px;">`;
+        });
+    }
 });
 
 // ==========================================
@@ -77,50 +89,263 @@ async function encriptarDato(textoLimpio) {
 // ==========================================
 // LÓGICA DE PESTAÑAS Y MODALES
 // ==========================================
-function cambiarDirectorio(tipo) {
-    const btnPacientes = document.getElementById('btn-tab-pacientes');
-    const btnEmpleados = document.getElementById('btn-tab-empleados');
-    const contPacientes = document.getElementById('contenedor-pacientes');
-    const contEmpleados = document.getElementById('contenedor-empleados');
-    const filtrosEmpleados = document.getElementById('filtros-empleados');
-    const filtrosPacientes = document.getElementById('filtros-pacientes'); 
+function escapeHtml(valor) {
+    return String(valor ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+}
 
-    if (tipo === 'pacientes') {
-        btnPacientes.classList.remove('outline');
-        btnEmpleados.classList.add('outline');
-        contPacientes.style.display = 'block';
-        contEmpleados.style.display = 'none';
-        filtrosPacientes.style.display = 'flex'; 
-        filtrosEmpleados.style.display = 'none'; 
+function llenarSelectProtesis(id, opciones, placeholder) {
+    const select = document.getElementById(id);
+    if (!select) return;
+    select.innerHTML = '';
+    const primera = document.createElement('option');
+    primera.value = '';
+    primera.textContent = placeholder;
+    select.appendChild(primera);
+    opciones.forEach((opcion) => {
+        const option = document.createElement('option');
+        option.value = String(opcion.id);
+        option.textContent = opcion.nombre;
+        select.appendChild(option);
+    });
+}
 
-        cargarPacientesAdmin();
-    } else if (tipo === 'empleados') {
-        btnEmpleados.classList.remove('outline');
-        btnPacientes.classList.add('outline');
-        contEmpleados.style.display = 'block';
-        contPacientes.style.display = 'none';
-        filtrosEmpleados.style.display = 'flex'; 
-        filtrosPacientes.style.display = 'none'; 
-
-        cargarEmpleadosAdmin();
+async function cargarOpcionesProtesis() {
+    if (opcionesTiposProtesis.length === 0) {
+        opcionesTiposProtesis = await window.hydraAPI.getTiposProtesis();
     }
+    if (opcionesClinicasProtesis.length === 0) {
+        opcionesClinicasProtesis = await window.hydraAPI.getClinicasProtesis();
+    }
+    llenarSelectProtesis('protesis-tipo', opcionesTiposProtesis, 'Seleccionar tipo');
+    llenarSelectProtesis('protesis-clinica', opcionesClinicasProtesis, 'Seleccionar clínica');
+}
+
+async function cargarProtesisAdmin() {
+    const tbody = document.getElementById('cuerpo-tabla-protesis');
+    try {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: var(--primary);">Consultando catálogo... <i class="fa-solid fa-spinner fa-spin"></i></td></tr>';
+        await cargarOpcionesProtesis();
+        listaProtesisOriginal = await window.hydraAPI.getCatalogoProtesis();
+        renderProtesisAdmin(listaProtesisOriginal);
+    } catch (error) {
+        console.error(error);
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: var(--danger);">No se pudo cargar el catálogo de prótesis.</td></tr>';
+    }
+}
+
+function renderProtesisAdmin(lista) {
+    const tbody = document.getElementById('cuerpo-tabla-protesis');
+    tbody.innerHTML = '';
+    if (!lista || lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: var(--text-muted);">No hay prótesis registradas.</td></tr>';
+        return;
+    }
+    lista.forEach((item) => {
+        const id = Number(item.idItem);
+        const imagen = item.imagenUrl
+            ? `<img src="${escapeHtml(item.imagenUrl)}" alt="${escapeHtml(item.nombre)}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;">`
+            : '<i class="fa-solid fa-bolt" style="color:var(--text-muted);"></i>';
+        tbody.insertAdjacentHTML('beforeend', `
+            <tr>
+                <td>${imagen}</td>
+                <td>${escapeHtml(item.nombre)}</td>
+                <td>${escapeHtml(item.descripcion || '—')}</td>
+                <td>${escapeHtml(item.stock)} / mín. ${escapeHtml(item.stockMinimo ?? 0)}</td>
+                <td>${escapeHtml(item.tipoNombre || '—')}</td>
+                <td style="white-space: nowrap;">
+                    <button class="btn-action outline" onclick="abrirModalProtesis(${id})"><i class="fa-solid fa-pen"></i> Modificar</button>
+                    <button class="btn-action danger" onclick="eliminarProtesisAdmin(${id})"><i class="fa-solid fa-trash"></i></button>
+                </td>
+            </tr>
+        `);
+    });
+}
+
+async function abrirModalProtesis(idItem) {
+    const modal = document.getElementById('modal-protesis');
+    if (!modal) return;
+    const form = modal.querySelector('form');
+    if (form) form.reset();
+
+    setValor('protesis-id', idItem ?? '');
+    setValor('protesis-nombre', '');
+    setValor('protesis-descripcion', '');
+    setValor('protesis-stock', 0);
+    setValor('protesis-stock-minimo', 1);
+    setValor('protesis-tipo', '');
+    setValor('protesis-clinica', '');
+
+    const titulo = document.getElementById('titulo-modal-protesis');
+    if (titulo) titulo.innerHTML = '<i class="fa-solid fa-bolt"></i> Agregar Prótesis';
+    const preview = document.getElementById('protesis-imagen-preview');
+    if (preview) preview.innerHTML = 'Sin imagen';
+
+    try {
+        await cargarOpcionesProtesis();
+        if (idItem != null) {
+            const item = listaProtesisOriginal.find((p) => Number(p.idItem) === Number(idItem));
+            if (!item) {
+                alert('No se encontró la prótesis seleccionada.');
+                return;
+            }
+            if (titulo) titulo.innerHTML = '<i class="fa-solid fa-pen"></i> Modificar Prótesis';
+            setValor('protesis-id', item.idItem);
+            setValor('protesis-nombre', item.nombre);
+            setValor('protesis-descripcion', item.descripcion || '');
+            setValor('protesis-stock', item.stock);
+            setValor('protesis-stock-minimo', item.stockMinimo ?? 0);
+            setValor('protesis-tipo', item.tipoId ?? '');
+            setValor('protesis-clinica', item.clinicaId ?? '');
+            if (preview && item.imagenUrl) {
+                preview.innerHTML = `<img src="${escapeHtml(item.imagenUrl)}" alt="Imagen de ${escapeHtml(item.nombre)}" style="max-width:100%;max-height:160px;object-fit:contain;border-radius:8px;">`;
+            }
+        }
+        modal.style.display = 'flex';
+    } catch (error) {
+        alert('No se pudo preparar el formulario. ' + (error && error.message ? error.message : 'Error inesperado'));
+    }
+}
+
+function cerrarModalProtesis() {
+    const modal = document.getElementById('modal-protesis');
+    if (modal) modal.style.display = 'none';
+}
+
+function archivoABase64(archivo) {
+    return new Promise((resolve, reject) => {
+        const lector = new FileReader();
+        lector.onload = () => resolve(String(lector.result || '').split(',')[1] || '');
+        lector.onerror = () => reject(new Error('No se pudo leer la imagen'));
+        lector.readAsDataURL(archivo);
+    });
+}
+
+async function guardarProtesisAdmin() {
+    const getVal = (id) => String(document.getElementById(id)?.value ?? '').trim();
+    const idTexto = getVal('protesis-id');
+    const nombre = getVal('protesis-nombre');
+    const descripcion = getVal('protesis-descripcion');
+    const stock = Number(getVal('protesis-stock'));
+    const stockMinimo = Number(getVal('protesis-stock-minimo'));
+    const tipoId = Number(getVal('protesis-tipo'));
+    const clinicaTexto = getVal('protesis-clinica');
+    const inputImagen = document.getElementById('protesis-imagen');
+    const archivo = inputImagen && inputImagen.files ? inputImagen.files[0] : null;
+    const boton = document.getElementById('btn-guardar-protesis');
+
+    if (!nombre || !Number.isFinite(tipoId) || tipoId <= 0) {
+        alert('Completa el nombre y selecciona un tipo de prótesis.');
+        return;
+    }
+    if (!Number.isFinite(stock) || stock < 0 || !Number.isFinite(stockMinimo) || stockMinimo < 0) {
+        alert('El stock y el stock mínimo deben ser números mayores o iguales a 0.');
+        return;
+    }
+    if (archivo && !['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(archivo.type)) {
+        alert('La imagen debe ser PNG, JPEG o WebP.');
+        return;
+    }
+
+    const payload = {
+        nombre,
+        descripcion: descripcion || null,
+        stock,
+        stockMinimo,
+        tipoId,
+        clinicaId: clinicaTexto ? Number(clinicaTexto) : null,
+        imagenBase64: archivo ? await archivoABase64(archivo) : null,
+        imagenNombre: archivo ? archivo.name : null,
+        imagenTipo: archivo ? archivo.type : null,
+    };
+
+    if (boton) {
+        boton.disabled = true;
+        boton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando...';
+    }
+    try {
+        if (idTexto) await window.hydraAPI.actualizarCatalogoProtesis(Number(idTexto), payload);
+        else await window.hydraAPI.crearCatalogoProtesis(payload);
+        alert(idTexto ? 'Prótesis actualizada correctamente.' : 'Prótesis agregada correctamente.');
+        cerrarModalProtesis();
+        await cargarProtesisAdmin();
+    } catch (error) {
+        alert('No se pudo guardar la prótesis. ' + (error && error.message ? error.message : 'Error inesperado'));
+    } finally {
+        if (boton) {
+            boton.disabled = false;
+            boton.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Guardar Prótesis';
+        }
+    }
+}
+
+async function eliminarProtesisAdmin(idItem) {
+    const item = listaProtesisOriginal.find((p) => Number(p.idItem) === Number(idItem));
+    if (!item) return;
+    if (!confirm(`¿Eliminar la prótesis "${item.nombre}"?\nLa imagen asociada también se borrará del bucket.`)) return;
+    try {
+        await window.hydraAPI.eliminarCatalogoProtesis(Number(idItem));
+        alert('Prótesis eliminada correctamente.');
+        await cargarProtesisAdmin();
+    } catch (error) {
+        alert('No se pudo eliminar la prótesis. ' + (error && error.message ? error.message : 'Error inesperado'));
+    }
+}
+
+function cambiarDirectorio(tipo) {
+    const botones = {
+        pacientes: document.getElementById('btn-tab-pacientes'),
+        empleados: document.getElementById('btn-tab-empleados'),
+        protesis: document.getElementById('btn-tab-protesis'),
+    };
+    const contenedores = {
+        pacientes: document.getElementById('contenedor-pacientes'),
+        empleados: document.getElementById('contenedor-empleados'),
+        protesis: document.getElementById('contenedor-protesis'),
+    };
+    const filtros = {
+        pacientes: document.getElementById('filtros-pacientes'),
+        empleados: document.getElementById('filtros-empleados'),
+    };
+
+    Object.entries(botones).forEach(([clave, boton]) => {
+        if (!boton) return;
+        if (clave === tipo) boton.classList.remove('outline');
+        else boton.classList.add('outline');
+    });
+    Object.entries(contenedores).forEach(([clave, contenedor]) => {
+        if (contenedor) contenedor.style.display = clave === tipo ? 'block' : 'none';
+    });
+    Object.entries(filtros).forEach(([clave, filtro]) => {
+        if (filtro) filtro.style.display = clave === tipo ? 'flex' : 'none';
+    });
+
+    if (tipo === 'pacientes') cargarPacientesAdmin();
+    else if (tipo === 'empleados') cargarEmpleadosAdmin();
+    else cargarProtesisAdmin();
 }
 
 function abrirModalAgregar(tipo) {
-    if (tipo === 'paciente') {
-        document.getElementById('modal-agregar-paciente').style.display = 'flex';
-    } else if (tipo === 'empleado') {
-        document.getElementById('modal-agregar-empleado').style.display = 'flex';
+    if (tipo === 'protesis') {
+        void abrirModalProtesis();
+        return;
     }
+    const id = tipo === 'paciente' ? 'modal-agregar-paciente' : 'modal-agregar-empleado';
+    const modal = document.getElementById(id);
+    if (modal) modal.style.display = 'flex';
 }
 
 function cerrarModalAgregar(tipo) {
-    if (tipo === 'paciente') {
-        document.getElementById('modal-agregar-paciente').style.display = 'none';
-        document.getElementById('form-nuevo-paciente').reset(); 
-    } else if (tipo === 'empleado') {
-        document.getElementById('modal-agregar-empleado').style.display = 'none';
-        document.getElementById('form-nuevo-empleado').reset(); 
+    const id = tipo === 'paciente' ? 'modal-agregar-paciente' : tipo === 'empleado' ? 'modal-agregar-empleado' : 'modal-protesis';
+    const modal = document.getElementById(id);
+    if (modal) {
+        modal.style.display = 'none';
+        const form = modal.querySelector('form');
+        if (form) form.reset();
     }
 }
 

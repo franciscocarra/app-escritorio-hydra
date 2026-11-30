@@ -185,8 +185,11 @@ async function confirmarModalReceta() {
 
 async function aplicarDecisionReceta(id, estado, motivo) {
     try {
-        await window.hydraAPI.cambiarEstadoReceta(id, estado, motivo, nombreAutorizador());
-        mostrarMensajeRecetas(estado === 'APROBADO' ? 'Receta aprobada. Ya puede ser entregada por Farmacia.' : 'Receta rechazada. El QR quedó bloqueado.', false);
+        const respuesta = await window.hydraAPI.cambiarEstadoReceta(id, estado, motivo, nombreAutorizador());
+        const texto = (respuesta && respuesta.mensaje) || (estado === 'APROBADO'
+            ? 'Receta aprobada. Ya puede ser entregada por Farmacia.'
+            : 'Receta rechazada. El QR quedó bloqueado.');
+        mostrarMensajeRecetas(texto, false);
         await cargarRecetas();
     } catch (e) {
         mostrarMensajeRecetas(e && e.message ? e.message : 'No se pudo actualizar la receta.', true);

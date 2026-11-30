@@ -910,23 +910,25 @@ function mostrarRecetaEmitida(respuesta) {
             : 'No se pudo enviar el correo. Puedes compartir el enlace o el QR manualmente.';
     }
 
+    const viewerUrl = respuesta.viewerUrl || '';
     const viewer = document.getElementById('receta-exito-viewer');
     if (viewer) {
-        viewer.href = respuesta.viewerUrl || '#';
-        viewer.style.display = respuesta.viewerUrl ? 'inline-flex' : 'none';
+        viewer.href = viewerUrl || '#';
+        viewer.style.display = viewerUrl ? 'inline-flex' : 'none';
         viewer.onclick = (event) => {
             event.preventDefault();
-            if (viewer.href !== '#') abrirExternoReceta(viewer.href);
+            if (viewerUrl) abrirExternoReceta(viewerUrl);
         };
     }
 
+    const pdfUrl = respuesta.pdfUrl || '';
     const pdf = document.getElementById('receta-exito-pdf');
     if (pdf) {
-        pdf.href = respuesta.pdfUrl || '#';
-        pdf.style.display = respuesta.pdfUrl ? 'inline-flex' : 'none';
+        pdf.href = pdfUrl || '#';
+        pdf.style.display = pdfUrl ? 'inline-flex' : 'none';
         pdf.onclick = (event) => {
             event.preventDefault();
-            if (pdf.href !== '#') abrirExternoReceta(pdf.href);
+            if (pdfUrl) abrirExternoReceta(pdfUrl);
         };
     }
 

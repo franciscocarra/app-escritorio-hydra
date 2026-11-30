@@ -1,5 +1,11 @@
 document.addEventListener("DOMContentLoaded", () => {
     cargarDatosAutorizador();
+    document.getElementById('lista-recetas-pendientes')?.addEventListener('click', manejarAccionReceta);
+    document.getElementById('auth-modal-cancelar')?.addEventListener('click', cerrarModalReceta);
+    document.getElementById('auth-modal-form')?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        confirmarModalReceta();
+    });
     cargarRecetas();
     renderizarSolicitudesProtesis();
 });
@@ -22,9 +28,20 @@ function escaparHtml(valor) {
         .replace(/'/g, '&#039;');
 }
 
+function abrirExternoReceta(url) {
+    if (window.hydraAPI && typeof window.hydraAPI.abrirExterno === 'function') {
+        window.hydraAPI.abrirExterno(url).catch((e) => console.error('No se pudo abrir el enlace:', e));
+        return;
+    }
+    window.open(url, '_blank');
+}
+
+let accionRecetaPendiente = null;
+
 function estadoRecetaLegible(estado) {
     const mapa = {
         PENDIENTE: { texto: 'Pendiente', color: '#b45309', fondo: '#fef3c7' },
+        APROBADO: { texto: 'Aprobada', color: '#2563eb', fondo: '#dbeafe' },
         ENTREGADO: { texto: 'Entregada', color: '#15803d', fondo: '#dcfce7' },
         ENTREGADO_INCOMPLETO: { texto: 'Entregada incompleta', color: '#a16207', fondo: '#fef9c3' },
         RECHAZADO: { texto: 'Rechazada', color: '#b91c1c', fondo: '#fee2e2' }
@@ -77,11 +94,20 @@ function renderizarRecetas(recetas) {
             ? `<br><span style="font-size: 11px; color: #64748b;">Motivo: ${escaparHtml(r.motivo)}</span>`
             : '';
         const viewer = r.viewerUrl || `https://hydra-web-completo.onrender.com/receta/?token=${encodeURIComponent(r.token)}`;
+        const decision = r.estado === 'PENDIENTE' ? `
+            <button class="btn-action" style="background-color: #10b981; color: white; border: none; padding: 6px 12px; font-size: 12px;" data-estado-receta="APROBADO" data-id="${Number(r.id)}">
+                <i class="fa-solid fa-check"></i> Aprobar
+            </button>
+            <button class="btn-action outline" style="color: #ef4444; border-color: #ef4444; padding: 6px 12px; font-size: 12px;" data-estado-receta="RECHAZADO" data-id="${Number(r.id)}">
+                <i class="fa-solid fa-xmark"></i> Rechazar
+            </button>
+        ` : '';
         const acciones = `
-            <button class="btn-action outline" style="color: #2563eb; border-color: #2563eb; padding: 6px 12px; font-size: 12px;" data-url="${escaparHtml(viewer)}" onclick="window.open(this.dataset.url, '_blank')">
+            ${decision}
+            <button class="btn-action outline" style="color: #2563eb; border-color: #2563eb; padding: 6px 12px; font-size: 12px;" data-url="${escaparHtml(viewer)}" onclick="abrirExternoReceta(this.dataset.url)">
                 <i class="fa-solid fa-qrcode"></i> Ver / QR
             </button>
-            ${r.pdfUrl ? `<button class="btn-action outline" style="color: #16a34a; border-color: #16a34a; padding: 6px 12px; font-size: 12px;" data-url="${escaparHtml(r.pdfUrl)}" onclick="window.open(this.dataset.url, '_blank')"><i class="fa-solid fa-file-pdf"></i> PDF</button>` : ''}
+            ${r.pdfUrl ? `<button class="btn-action outline" style="color: #16a34a; border-color: #16a34a; padding: 6px 12px; font-size: 12px;" data-url="${escaparHtml(r.pdfUrl)}" onclick="abrirExternoReceta(this.dataset.url)"><i class="fa-solid fa-file-pdf"></i> PDF</button>` : ''}
         `;
 
         return `
@@ -94,6 +120,77 @@ function renderizarRecetas(recetas) {
             </tr>
         `;
     }).join('');
+}
+
+function nombreAutorizador() {
+    const usuarioString = localStorage.getItem('hydraUser');
+    const usuario = usuarioString ? JSON.parse(usuarioString) : null;
+    const nombre = usuario ? `${usuario.nombre || ''} ${usuario.apellidoPaterno || ''}`.trim() : '';
+    return nombre || (usuario && (usuario.email || usuario.correo)) || 'Autorizador';
+}
+
+function mostrarMensajeRecetas(mensaje, error) {
+    const alerta = document.getElementById('auth-recetas-alerta');
+    if (!alerta) return;
+    alerta.textContent = mensaje;
+    alerta.style.display = 'block';
+    alerta.style.color = error ? '#b91c1c' : '#15803d';
+}
+
+function manejarAccionReceta(event) {
+    const boton = event.target.closest('[data-estado-receta]');
+    if (!boton) return;
+    const id = Number(boton.dataset.id);
+    const estado = boton.dataset.estadoReceta;
+    if (!id || !estado) return;
+    if (estado === 'APROBADO') {
+        aplicarDecisionReceta(id, estado, '');
+        return;
+    }
+    abrirModalReceta(id);
+}
+
+function abrirModalReceta(id) {
+    const modal = document.getElementById('auth-modal-motivo');
+    if (!modal) return;
+    accionRecetaPendiente = { id, estado: 'RECHAZADO' };
+    const texto = document.getElementById('auth-modal-motivo-texto');
+    const error = document.getElementById('auth-modal-error');
+    if (texto) texto.value = '';
+    if (error) error.hidden = true;
+    modal.showModal();
+}
+
+function cerrarModalReceta() {
+    const modal = document.getElementById('auth-modal-motivo');
+    if (modal) modal.close();
+    accionRecetaPendiente = null;
+}
+
+async function confirmarModalReceta() {
+    const accion = accionRecetaPendiente;
+    if (!accion) return;
+    const motivo = (document.getElementById('auth-modal-motivo-texto')?.value || '').trim();
+    const error = document.getElementById('auth-modal-error');
+    if (!motivo) {
+        if (error) {
+            error.textContent = 'Debe indicar el motivo del rechazo.';
+            error.hidden = false;
+        }
+        return;
+    }
+    cerrarModalReceta();
+    await aplicarDecisionReceta(accion.id, accion.estado, motivo);
+}
+
+async function aplicarDecisionReceta(id, estado, motivo) {
+    try {
+        await window.hydraAPI.cambiarEstadoReceta(id, estado, motivo, nombreAutorizador());
+        mostrarMensajeRecetas(estado === 'APROBADO' ? 'Receta aprobada. Ya puede ser entregada por Farmacia.' : 'Receta rechazada. El QR quedó bloqueado.', false);
+        await cargarRecetas();
+    } catch (e) {
+        mostrarMensajeRecetas(e && e.message ? e.message : 'No se pudo actualizar la receta.', true);
+    }
 }
 
 // ==========================================

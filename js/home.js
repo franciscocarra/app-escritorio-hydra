@@ -68,9 +68,18 @@ function escaparHtmlReceta(valor) {
         .replace(/'/g, '&#039;');
 }
 
+function abrirExternoReceta(url) {
+    if (window.hydraAPI && typeof window.hydraAPI.abrirExterno === 'function') {
+        window.hydraAPI.abrirExterno(url).catch((e) => console.error('No se pudo abrir el enlace:', e));
+        return;
+    }
+    window.open(url, '_blank');
+}
+
 function estadoRecetaLegible(estado) {
     const mapa = {
         PENDIENTE: { texto: 'Pendiente', color: '#b45309', fondo: '#fef3c7' },
+        APROBADO: { texto: 'Aprobada', color: '#2563eb', fondo: '#dbeafe' },
         ENTREGADO: { texto: 'Entregada', color: '#15803d', fondo: '#dcfce7' },
         ENTREGADO_INCOMPLETO: { texto: 'Entregada incompleta', color: '#a16207', fondo: '#fef9c3' },
         RECHAZADO: { texto: 'Rechazada', color: '#b91c1c', fondo: '#fee2e2' }
@@ -202,10 +211,10 @@ async function cargarRecetasPaciente(rut) {
                 : '';
             const viewer = r.viewerUrl || `https://hydra-web-completo.onrender.com/receta/?token=${encodeURIComponent(r.token)}`;
             const acciones = `
-                <button class="btn-action outline" style="color:#2563eb; border-color:#2563eb; padding:5px 12px; font-size:12px;" data-url="${escaparHtmlReceta(viewer)}" onclick="window.open(this.dataset.url, '_blank')">
+                <button class="btn-action outline" style="color:#2563eb; border-color:#2563eb; padding:5px 12px; font-size:12px;" data-url="${escaparHtmlReceta(viewer)}" onclick="abrirExternoReceta(this.dataset.url)">
                     <i class="fa-solid fa-qrcode"></i> Ver / QR
                 </button>
-                ${r.pdfUrl ? `<button class="btn-action outline" style="color:#16a34a; border-color:#16a34a; padding:5px 12px; font-size:12px;" data-url="${escaparHtmlReceta(r.pdfUrl)}" onclick="window.open(this.dataset.url, '_blank')"><i class="fa-solid fa-file-pdf"></i> PDF</button>` : ''}
+                ${r.pdfUrl ? `<button class="btn-action outline" style="color:#16a34a; border-color:#16a34a; padding:5px 12px; font-size:12px;" data-url="${escaparHtmlReceta(r.pdfUrl)}" onclick="abrirExternoReceta(this.dataset.url)"><i class="fa-solid fa-file-pdf"></i> PDF</button>` : ''}
             `;
 
             return `<tr>
@@ -905,12 +914,20 @@ function mostrarRecetaEmitida(respuesta) {
     if (viewer) {
         viewer.href = respuesta.viewerUrl || '#';
         viewer.style.display = respuesta.viewerUrl ? 'inline-flex' : 'none';
+        viewer.onclick = (event) => {
+            event.preventDefault();
+            if (viewer.href !== '#') abrirExternoReceta(viewer.href);
+        };
     }
 
     const pdf = document.getElementById('receta-exito-pdf');
     if (pdf) {
         pdf.href = respuesta.pdfUrl || '#';
         pdf.style.display = respuesta.pdfUrl ? 'inline-flex' : 'none';
+        pdf.onclick = (event) => {
+            event.preventDefault();
+            if (pdf.href !== '#') abrirExternoReceta(pdf.href);
+        };
     }
 
     modal.style.display = 'flex';

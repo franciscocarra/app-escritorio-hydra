@@ -31,6 +31,8 @@
                 </div>
             </header>
 
+            <div id="auth-recetas-alerta" style="display: none; padding: 10px 12px; margin-bottom: 16px; border-radius: 8px; background: #f8fafc; font-size: 13px;"></div>
+
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 15px;">
                 <h3 style="color: var(--text-main); display: flex; align-items: center; gap: 10px; font-size: 18px;">
                     <i class="fa-solid fa-file-prescription" style="color: #2563eb;"></i> Módulo: Recetas Médicas Emitidas
@@ -116,6 +118,20 @@
 
         </div>
     </div>
+
+    <dialog id="auth-modal-motivo" style="border: none; border-radius: 12px; padding: 0; max-width: 420px; width: 90%; box-shadow: 0 20px 50px rgba(15,23,42,0.25);">
+        <form id="auth-modal-form" style="padding: 20px; display: flex; flex-direction: column; gap: 12px;">
+            <h2 style="margin: 0; font-size: 18px; color: #0f172a;">Rechazar receta</h2>
+            <p style="margin: 0; font-size: 13px; color: #475569;">Indica el motivo del rechazo. El QR quedará bloqueado y el paciente no podrá ver los medicamentos.</p>
+            <label for="auth-modal-motivo-texto" style="font-size: 12px; font-weight: 700; color: #334155;">Motivo del rechazo</label>
+            <textarea id="auth-modal-motivo-texto" rows="4" style="width: 100%; box-sizing: border-box; padding: 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-family: inherit; font-size: 13px;" placeholder="Escribe el motivo..."></textarea>
+            <p id="auth-modal-error" hidden style="margin: 0; color: #b91c1c; font-size: 12px;"></p>
+            <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                <button type="button" id="auth-modal-cancelar" class="btn-action outline" style="border: 1px solid #cbd5e1; padding: 8px 14px; font-size: 12px;">Cancelar</button>
+                <button type="submit" class="btn-action" style="background: #ef4444; color: white; border: none; padding: 8px 14px; font-size: 12px;">Confirmar rechazo</button>
+            </div>
+        </form>
+    </dialog>
 
     <script src="../js/Autorizador.js"></script>
 </body>

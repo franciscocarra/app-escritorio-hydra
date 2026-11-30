@@ -1,4 +1,4 @@
-const { contextBridge } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
 
 const CRUD_URL = process.env.HYDRA_CRUD_URL || 'https://hydra-crud.onrender.com';
 const SECURITY_URL = 'https://hydra-arm-security.onrender.com';
@@ -58,6 +58,10 @@ contextBridge.exposeInMainWorld('hydraAPI', {
   // Platform info (no PII)
   platform: process.platform,
   isPackaged: process.env.ELECTRON_IS_PACKAGED === 'true',
+
+  abrirExterno(url) {
+    return ipcRenderer.invoke('hydra:open-external', url);
+  },
 
   // ── HTTP API calls ──
   async apiCall(endpoint, options = {}) {

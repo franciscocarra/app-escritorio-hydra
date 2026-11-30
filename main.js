@@ -1,5 +1,13 @@
-const { app, BrowserWindow, session } = require('electron');
+const { app, BrowserWindow, session, ipcMain, shell } = require('electron');
 const path = require('path');
+
+ipcMain.handle('hydra:open-external', async (_event, url) => {
+  const destino = new URL(String(url));
+  if (destino.protocol !== 'http:' && destino.protocol !== 'https:') {
+    throw new Error('URL no permitida');
+  }
+  await shell.openExternal(destino.toString());
+});
 
 function createWindow() {
   const win = new BrowserWindow({

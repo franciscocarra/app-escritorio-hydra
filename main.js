@@ -1,5 +1,114 @@
-const { app, BrowserWindow, session } = require('electron');
+const { app, BrowserWindow, session, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
+const fs = require('fs');
+
+let AUTOMATION_URL = (process.env.HYDRA_AUTOMATION_URL || 'http://localhost:8080').replace(/\/+$/, '');
+let AUTOMATION_API_KEY = process.env.HYDRA_AUTOMATION_API_KEY || '';
+
+/**
+ * Configuración local opcional, fuera del repositorio:
+ * %APPDATA%/prototipo-medico/hydra-automation.json
+ * { "url": "https://mi-api.onrender.com", "apiKey": "..." }
+ *
+ * Las variables de entorno tienen prioridad.
+ */
+function cargarConfiguracionLocal() {
+  const configPath = path.join(app.getPath('userData'), 'hydra-automation.json');
+  try {
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    if (!process.env.HYDRA_AUTOMATION_URL && config.url) {
+      AUTOMATION_URL = String(config.url).replace(/\/+$/, '');
+    }
+    if (!process.env.HYDRA_AUTOMATION_API_KEY && config.apiKey) {
+      AUTOMATION_API_KEY = String(config.apiKey);
+    }
+  } catch (error) {
+    // Sin archivo local se usan las variables de entorno o el valor por defecto.
+  }
+}
+
+function buildAutomationUrl(pathname, params = {}) {
+  const url = new URL(pathname, `${AUTOMATION_URL}/`);
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      url.searchParams.set(key, value);
+    }
+  });
+  return url;
+}
+
+async function errorResponse(res) {
+  const text = await res.text().catch(() => '');
+  try {
+    const json = JSON.parse(text);
+    return json.error || text || `HTTP ${res.status}`;
+  } catch (e) {
+    return text || `HTTP ${res.status}`;
+  }
+}
+
+async function automationGet(pathname, params) {
+  const headers = { Accept: 'application/json' };
+  if (AUTOMATION_API_KEY) headers['X-API-Key'] = AUTOMATION_API_KEY;
+
+  const res = await fetch(buildAutomationUrl(pathname, params), { headers });
+  if (!res.ok) throw new Error(await errorResponse(res));
+  return res.json();
+}
+
+function filenameFromDisposition(header, fallback) {
+  if (!header) return fallback;
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (utf8) {
+    try { return decodeURIComponent(utf8[1]); } catch (e) { return utf8[1]; }
+  }
+  const ascii = /filename="?([^";]+)"?/i.exec(header);
+  return ascii ? ascii[1] : fallback;
+}
+
+function registerIpcHandlers() {
+  ipcMain.handle('automation:dashboard', (_event, params) =>
+    automationGet('/api/automation/dashboard', params));
+
+  ipcMain.handle('automation:preview', (_event, params) =>
+    automationGet('/api/automation/reportes/preview', params));
+
+  ipcMain.handle('automation:descargar', async (_event, { tipo, formato, params }) => {
+    const headers = {};
+    if (AUTOMATION_API_KEY) headers['X-API-Key'] = AUTOMATION_API_KEY;
+
+    const res = await fetch(
+      buildAutomationUrl(`/api/automation/reportes/${tipo}/${formato}`, params),
+      { headers });
+
+    if (!res.ok) throw new Error(await errorResponse(res));
+
+    const contenido = Buffer.from(await res.arrayBuffer());
+    const fallback = `${tipo}.${formato === 'excel' ? 'xlsx' : 'pdf'}`;
+    const nombre = filenameFromDisposition(res.headers.get('content-disposition'), fallback);
+    const extension = formato === 'excel' ? 'xlsx' : 'pdf';
+
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: 'Guardar reporte',
+      defaultPath: path.join(app.getPath('downloads'), nombre),
+      filters: [{ name: formato === 'excel' ? 'Excel' : 'PDF', extensions: [extension] }]
+    });
+
+    if (canceled || !filePath) return null;
+    await fs.promises.writeFile(filePath, contenido);
+    return filePath;
+  });
+
+  ipcMain.handle('reporte:abrir', async (_event, filePath) => {
+    if (!filePath) return null;
+    return shell.openPath(filePath);
+  });
+
+  ipcMain.handle('abrir-enlace', async (_event, url) => {
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return null;
+    return shell.openExternal(url);
+  });
+}
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -27,7 +136,7 @@ function createWindow() {
           "style-src 'self' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://unpkg.com 'unsafe-inline'; " +
           "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com; " +
           "img-src 'self' data: https://*.supabase.co https://*.tile.openstreetmap.org https://unpkg.com; " +
-          "connect-src 'self' https://hydra-crud.onrender.com https://hydra-arm-security.onrender.com https://hydra-realtime.onrender.com https://geolocalizaci-n-1.onrender.com http://localhost:8082; " +
+          "connect-src 'self' https://hydra-crud.onrender.com https://hydra-arm-security.onrender.com https://hydra-realtime.onrender.com https://geolocalizaci-n-1.onrender.com http://localhost:8080 http://localhost:8082; " +
           "frame-ancestors 'none'"
         ]
       }
@@ -46,7 +155,11 @@ function createWindow() {
   win.loadFile('Vista/login.html');
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  cargarConfiguracionLocal();
+  registerIpcHandlers();
+  createWindow();
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

@@ -1,4 +1,4 @@
-const { contextBridge } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
 
 const CRUD_URL = process.env.HYDRA_CRUD_URL || 'https://hydra-crud.onrender.com';
 const SECURITY_URL = 'https://hydra-arm-security.onrender.com';
@@ -58,6 +58,27 @@ contextBridge.exposeInMainWorld('hydraAPI', {
   // Platform info (no PII)
   platform: process.platform,
   isPackaged: process.env.ELECTRON_IS_PACKAGED === 'true',
+
+  // ── API de automatización (reportes y dashboard) ──
+  getDashboard(params) {
+    return ipcRenderer.invoke('automation:dashboard', params);
+  },
+
+  getReportePreview(params) {
+    return ipcRenderer.invoke('automation:preview', params);
+  },
+
+  descargarReporte(tipo, formato, params) {
+    return ipcRenderer.invoke('automation:descargar', { tipo, formato, params });
+  },
+
+  abrirArchivo(ruta) {
+    return ipcRenderer.invoke('reporte:abrir', ruta);
+  },
+
+  abrirEnlace(url) {
+    return ipcRenderer.invoke('abrir-enlace', url);
+  },
 
   // ── HTTP API calls ──
   async apiCall(endpoint, options = {}) {

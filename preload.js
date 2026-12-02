@@ -82,6 +82,27 @@ contextBridge.exposeInMainWorld('hydraAPI', {
     return ipcRenderer.invoke('hydra:open-external', url);
   },
 
+  // ── API de automatización (reportes y dashboard) ──
+  getDashboard(params) {
+    return ipcRenderer.invoke('automation:dashboard', params);
+  },
+
+  getReportePreview(params) {
+    return ipcRenderer.invoke('automation:preview', params);
+  },
+
+  descargarReporte(tipo, formato, params) {
+    return ipcRenderer.invoke('automation:descargar', { tipo, formato, params });
+  },
+
+  abrirArchivo(ruta) {
+    return ipcRenderer.invoke('reporte:abrir', ruta);
+  },
+
+  abrirEnlace(url) {
+    return ipcRenderer.invoke('abrir-enlace', url);
+  },
+
   // ── HTTP API calls ──
   async apiCall(endpoint, options = {}) {
     const baseUrl = getBaseUrl(endpoint);

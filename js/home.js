@@ -741,23 +741,14 @@ async function manejarMensajeMedico(payload) {
 // 3. GENERADOR DE DATOS DE DASHBOARD
 // ==========================================
 function irAlDashboard(nombrePaciente, rutPaciente, rutDisplay) {
-    const datos14Dias = [];
-    const hoy = new Date();
-
-    for (let i = 13; i >= 0; i--) {
-        let fecha = new Date(hoy);
-        fecha.setDate(hoy.getDate() - i);
-        datos14Dias.push({
-            fecha: fecha.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' }),
-            usoHoras: (Math.random() * (14 - 4) + 4).toFixed(1),
-            bateria: Math.floor(Math.random() * (85 - 15) + 15),
-            temperatura: (Math.random() * (39 - 28) + 28).toFixed(1)
-        });
-    }
-
-    const dataDashboard = { paciente: nombrePaciente, runP: rutPaciente, rutDisplay: rutDisplay || rutPaciente, telemetria: datos14Dias };
+    // El dashboard ya no genera datos falsos. Solo guarda la identidad del
+    // paciente seleccionado; los datos se consultan a la API de automatización.
+    const dataDashboard = {
+        paciente: nombrePaciente,
+        runP: rutPaciente,
+        rutDisplay: rutDisplay || rutPaciente
+    };
     localStorage.setItem('dashboardTemporal', JSON.stringify(dataDashboard));
-    
     window.location.href = 'dashboard.html';
 }
 

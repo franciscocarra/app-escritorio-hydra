@@ -4,6 +4,8 @@ const fs = require('fs');
 
 let AUTOMATION_URL = (process.env.HYDRA_AUTOMATION_URL || 'http://localhost:8080').replace(/\/+$/, '');
 let AUTOMATION_API_KEY = process.env.HYDRA_AUTOMATION_API_KEY || '';
+let automationTokenCache = null;
+let automationTokenPromise = null;
 
 /**
  * Configuración local opcional, fuera del repositorio:
@@ -47,11 +49,63 @@ async function errorResponse(res) {
   }
 }
 
-async function automationGet(pathname, params) {
-  const headers = { Accept: 'application/json' };
-  if (AUTOMATION_API_KEY) headers['X-API-Key'] = AUTOMATION_API_KEY;
+async function obtenerAutomationToken() {
+  if (!AUTOMATION_API_KEY) return null;
+  if (automationTokenCache && automationTokenCache.expiresAt > Date.now() + 30000) {
+    return automationTokenCache.token;
+  }
+  if (!automationTokenPromise) {
+    automationTokenPromise = (async () => {
+      try {
+        const res = await fetch(
+          buildAutomationUrl('/api/automation/auth/token'),
+          { method: 'POST', headers: { 'X-API-Key': AUTOMATION_API_KEY } });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data.accessToken) return null;
+        const expiresIn = Number(data.expiresIn) || 900;
+        const margenSegundos = expiresIn > 60 ? 30 : 5;
+        automationTokenCache = {
+          token: data.accessToken,
+          expiresAt: Date.now() + Math.max(1, expiresIn - margenSegundos) * 1000
+        };
+        return automationTokenCache.token;
+      } catch (error) {
+        return null;
+      } finally {
+        automationTokenPromise = null;
+      }
+    })();
+  }
+  return automationTokenPromise;
+}
 
-  const res = await fetch(buildAutomationUrl(pathname, params), { headers });
+async function automationFetch(pathname, params, options = {}) {
+  const hacerRequest = async () => {
+    const token = await obtenerAutomationToken();
+    const headers = { ...(options.headers || {}) };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    } else if (AUTOMATION_API_KEY) {
+      // Transición: si la API aún no emite JWT (sin JWT_SECRET), se usa la API key.
+      headers['X-API-Key'] = AUTOMATION_API_KEY;
+    }
+    return fetch(buildAutomationUrl(pathname, params), { ...options, headers });
+  };
+
+  let res = await hacerRequest();
+  if (res.status === 401 && automationTokenCache) {
+    automationTokenCache = null;
+    await res.text().catch(() => '');
+    res = await hacerRequest();
+  }
+  return res;
+}
+
+async function automationGet(pathname, params) {
+  const res = await automationFetch(pathname, params, {
+    headers: { Accept: 'application/json' }
+  });
   if (!res.ok) throw new Error(await errorResponse(res));
   return res.json();
 }
@@ -67,10 +121,7 @@ function filenameFromDisposition(header, fallback) {
 }
 
 async function automationDownload(pathname, params, fallback, extension, filterName) {
-  const headers = {};
-  if (AUTOMATION_API_KEY) headers['X-API-Key'] = AUTOMATION_API_KEY;
-
-  const res = await fetch(buildAutomationUrl(pathname, params), { headers });
+  const res = await automationFetch(pathname, params);
   if (!res.ok) throw new Error(await errorResponse(res));
 
   const contenido = Buffer.from(await res.arrayBuffer());

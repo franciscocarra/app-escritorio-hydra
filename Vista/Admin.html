@@ -21,6 +21,7 @@
                 <p class="active" onclick="window.scrollTo(0,0)"><i class="fa-solid fa-folder-open"></i> Directorios</p>
                 <p onclick="abrirModalAgregar('paciente')"><i class="fa-solid fa-user-plus"></i> Agregar Paciente</p>
                 <p onclick="abrirModalAgregar('empleado')"><i class="fa-solid fa-user-tie"></i> Agregar Empleado</p>
+                <p onclick="abrirModalAgregar('farmacia')"><i class="fa-solid fa-prescription-bottle-medical"></i> Agregar Empleado Farmacia</p>
                 <p onclick="abrirModalAgregar('protesis')"><i class="fa-solid fa-bolt"></i> Agregar Prótesis</p>
             </nav>
             <div style="margin-top: auto;">
@@ -41,6 +42,7 @@
                 <div style="display: flex; gap: 10px;">
                     <button class="btn-action" id="btn-tab-pacientes" onclick="cambiarDirectorio('pacientes')"><i class="fa-solid fa-users"></i> Directorio Pacientes</button>
                     <button class="btn-action outline" id="btn-tab-empleados" onclick="cambiarDirectorio('empleados')"><i class="fa-solid fa-user-doctor"></i> Directorio Empleados</button>
+                    <button class="btn-action outline" id="btn-tab-farmacia" onclick="cambiarDirectorio('farmacia')"><i class="fa-solid fa-prescription-bottle-medical"></i> Directorio Farmacia</button>
                     <button class="btn-action outline" id="btn-tab-protesis" onclick="cambiarDirectorio('protesis')"><i class="fa-solid fa-bolt"></i> Gestión de Prótesis</button>
                 </div>
                 
@@ -75,6 +77,15 @@
                     <thead><tr><th>RUT</th><th>Nombre</th><th>Apellido</th><th>Rol en Sistema</th><th>Acciones</th></tr></thead>
                     <tbody id="cuerpo-tabla-empleados">
                         <tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Cargando empleados desde la base de datos...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="table-container" id="contenedor-farmacia" style="display: none;">
+                <table class="patient-table">
+                    <thead><tr><th>RUT</th><th>Nombre</th><th>Apellido</th><th>Correo</th><th>ID Farmacia</th><th>Acciones</th></tr></thead>
+                    <tbody id="cuerpo-tabla-farmacia">
+                        <tr><td colspan="6" style="text-align:center;color:var(--text-muted);">Cargando empleados de farmacia...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -165,6 +176,36 @@
             </div>
         </div>
 
+        <div id="modal-agregar-farmacia" class="modal-overlay" style="display: none;">
+            <div class="modal-content" style="width: 600px;">
+                <h2 style="margin-top: 0; color: var(--text-main);"><i class="fa-solid fa-prescription-bottle-medical"></i> Registrar Empleado de Farmacia</h2>
+                <span style="color: var(--text-muted); font-size: 13px;">Estas credenciales permitirán el acceso al portal de farmacia.</span>
+
+                <form id="form-nuevo-farmacia" style="margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div><label style="font-size: 12px; font-weight: bold;">RUT (RUN)</label><input type="text" id="nuevo-farm-rut" class="form-input" placeholder="Ej: 19.283.746-5" required></div>
+                    <div><label style="font-size: 12px; font-weight: bold;">Nombre</label><input type="text" id="nuevo-farm-nombre" class="form-input" placeholder="Ej: Ana" required></div>
+
+                    <div><label style="font-size: 12px; font-weight: bold;">Apellido Paterno</label><input type="text" id="nuevo-farm-apPaterno" class="form-input" placeholder="Ej: Silva" required></div>
+                    <div><label style="font-size: 12px; font-weight: bold;">Apellido Materno</label><input type="text" id="nuevo-farm-apMaterno" class="form-input" placeholder="Ej: Rojas" required></div>
+
+                    <div style="grid-column: span 2;"><label style="font-size: 12px; font-weight: bold;">Correo Electrónico</label><input type="email" id="nuevo-farm-correo" class="form-input" placeholder="ejemplo@farmacia.cl" required></div>
+
+                    <div><label style="font-size: 12px; font-weight: bold;">Contraseña</label><input type="password" id="nuevo-farm-password" class="form-input" placeholder="Contraseña de acceso" required></div>
+                    <div>
+                        <label style="font-size: 12px; font-weight: bold;">Farmacia</label>
+                        <select id="nuevo-farm-farmacia" class="form-input" required>
+                            <option value="1">Farmacia Central</option>
+                        </select>
+                    </div>
+                </form>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 25px;">
+                    <button class="btn-action outline" onclick="cerrarModalAgregar('farmacia')">Cancelar</button>
+                    <button class="btn-action" id="btn-guardar-farmacia" style="background-color: var(--success);" onclick="guardarNuevoEmpleadoFarmacia()"><i class="fa-solid fa-floppy-disk"></i> Guardar Empleado Farmacia</button>
+                </div>
+            </div>
+        </div>
+
         <div id="modal-editar-paciente" class="modal-overlay" style="display: none;">
             <div class="modal-content" style="width: 600px;">
                 <h2 style="margin-top: 0; color: var(--text-main);"><i class="fa-solid fa-pen"></i> Editar Paciente</h2>
@@ -236,6 +277,37 @@
                 <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 25px;">
                     <button class="btn-action outline" onclick="cerrarModalEditarEmpleado()">Cancelar</button>
                     <button class="btn-action" id="btn-guardar-edicion-empleado" style="background-color: var(--success);" onclick="guardarEdicionEmpleado()"><i class="fa-solid fa-floppy-disk"></i> Guardar Cambios</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="modal-editar-farmacia" class="modal-overlay" style="display: none;">
+            <div class="modal-content" style="width: 600px;">
+                <h2 style="margin-top: 0; color: var(--text-main);"><i class="fa-solid fa-pen"></i> Editar Empleado de Farmacia</h2>
+                <span style="color: var(--text-muted); font-size: 13px;">El RUT no se puede modificar. Deja la contraseña en blanco para mantener la actual.</span>
+
+                <form id="form-editar-farmacia" onsubmit="event.preventDefault(); guardarEdicionEmpleadoFarmacia();" style="margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div><label style="font-size: 12px; font-weight: bold;">RUT (RUN)</label><input type="text" id="edit-farm-rut" class="form-input" readonly style="background-color: #f1f5f9;"></div>
+                    <div><label style="font-size: 12px; font-weight: bold;">Nombre</label><input type="text" id="edit-farm-nombre" class="form-input" placeholder="Ej: Ana" required></div>
+
+                    <div><label style="font-size: 12px; font-weight: bold;">Apellido Paterno</label><input type="text" id="edit-farm-apPaterno" class="form-input" placeholder="Ej: Silva" required></div>
+                    <div><label style="font-size: 12px; font-weight: bold;">Apellido Materno</label><input type="text" id="edit-farm-apMaterno" class="form-input" placeholder="Ej: Rojas" required></div>
+
+                    <div style="grid-column: span 2;"><label style="font-size: 12px; font-weight: bold;">Correo Electrónico</label><input type="email" id="edit-farm-correo" class="form-input" placeholder="ejemplo@farmacia.cl" required></div>
+
+                    <div><label style="font-size: 12px; font-weight: bold;">Nueva Contraseña (Opcional)</label><input type="password" id="edit-farm-password" class="form-input" placeholder="Dejar en blanco para mantener la actual"></div>
+
+                    <div>
+                        <label style="font-size: 12px; font-weight: bold;">Farmacia</label>
+                        <select id="edit-farm-farmacia" class="form-input" required>
+                            <option value="">Cargando farmacias...</option>
+                        </select>
+                    </div>
+                </form>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 25px;">
+                    <button class="btn-action outline" onclick="cerrarModalEditarEmpleadoFarmacia()">Cancelar</button>
+                    <button class="btn-action" id="btn-guardar-edicion-farmacia" style="background-color: var(--success);" onclick="guardarEdicionEmpleadoFarmacia()"><i class="fa-solid fa-floppy-disk"></i> Guardar Cambios</button>
                 </div>
             </div>
         </div>

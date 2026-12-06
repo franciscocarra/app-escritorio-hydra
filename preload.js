@@ -285,6 +285,35 @@ contextBridge.exposeInMainWorld('hydraAPI', {
     });
   },
 
+  // ── Empleados de farmacia ──
+  async getFarmacias() {
+    return this.apiCall('/api/farmacias');
+  },
+
+  async getEmpleadosFarmacia() {
+    return this.apiCall('/api/empleados-farmacia');
+  },
+
+  async postEmpleadoFarmacia(data) {
+    return this.apiCall('/api/empleados-farmacia', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  },
+
+  async updateEmpleadoFarmacia(runCifrado, data) {
+    return protesisCall(`/api/empleados-farmacia/${encodeURIComponent(runCifrado)}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+  },
+
+  async deleteEmpleadoFarmacia(runCifrado) {
+    return protesisCall(`/api/empleados-farmacia/${encodeURIComponent(runCifrado)}`, {
+      method: 'DELETE'
+    });
+  },
+
   // ── Familiares ──
   async getFamiliares() {
     return this.apiCall('/api/familiares');

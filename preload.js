@@ -95,6 +95,14 @@ contextBridge.exposeInMainWorld('hydraAPI', {
     return ipcRenderer.invoke('automation:descargar', { tipo, formato, params });
   },
 
+  getReportesAutomaticos(params) {
+    return ipcRenderer.invoke('automation:automaticos', params);
+  },
+
+  descargarReporteAutomatico(params) {
+    return ipcRenderer.invoke('automation:descargar-automatico', params);
+  },
+
   abrirArchivo(ruta) {
     return ipcRenderer.invoke('reporte:abrir', ruta);
   },

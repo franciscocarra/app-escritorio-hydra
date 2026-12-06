@@ -66,6 +66,27 @@ function filenameFromDisposition(header, fallback) {
   return ascii ? ascii[1] : fallback;
 }
 
+async function automationDownload(pathname, params, fallback, extension, filterName) {
+  const headers = {};
+  if (AUTOMATION_API_KEY) headers['X-API-Key'] = AUTOMATION_API_KEY;
+
+  const res = await fetch(buildAutomationUrl(pathname, params), { headers });
+  if (!res.ok) throw new Error(await errorResponse(res));
+
+  const contenido = Buffer.from(await res.arrayBuffer());
+  const nombre = filenameFromDisposition(res.headers.get('content-disposition'), fallback);
+
+  const { canceled, filePath } = await dialog.showSaveDialog({
+    title: 'Guardar reporte',
+    defaultPath: path.join(app.getPath('downloads'), nombre),
+    filters: [{ name: filterName, extensions: [extension] }]
+  });
+
+  if (canceled || !filePath) return null;
+  await fs.promises.writeFile(filePath, contenido);
+  return filePath;
+}
+
 function registerIpcHandlers() {
   ipcMain.handle('automation:dashboard', (_event, params) =>
     automationGet('/api/automation/dashboard', params));
@@ -73,30 +94,29 @@ function registerIpcHandlers() {
   ipcMain.handle('automation:preview', (_event, params) =>
     automationGet('/api/automation/reportes/preview', params));
 
-  ipcMain.handle('automation:descargar', async (_event, { tipo, formato, params }) => {
-    const headers = {};
-    if (AUTOMATION_API_KEY) headers['X-API-Key'] = AUTOMATION_API_KEY;
+  ipcMain.handle('automation:automaticos', (_event, params) =>
+    automationGet('/api/automation/reportes/automaticos', params));
 
-    const res = await fetch(
-      buildAutomationUrl(`/api/automation/reportes/${tipo}/${formato}`, params),
-      { headers });
-
-    if (!res.ok) throw new Error(await errorResponse(res));
-
-    const contenido = Buffer.from(await res.arrayBuffer());
-    const fallback = `${tipo}.${formato === 'excel' ? 'xlsx' : 'pdf'}`;
-    const nombre = filenameFromDisposition(res.headers.get('content-disposition'), fallback);
+  ipcMain.handle('automation:descargar', (_event, { tipo, formato, params }) => {
     const extension = formato === 'excel' ? 'xlsx' : 'pdf';
+    return automationDownload(
+      `/api/automation/reportes/${tipo}/${formato}`,
+      params,
+      `${tipo}.${extension}`,
+      extension,
+      formato === 'excel' ? 'Excel' : 'PDF');
+  });
 
-    const { canceled, filePath } = await dialog.showSaveDialog({
-      title: 'Guardar reporte',
-      defaultPath: path.join(app.getPath('downloads'), nombre),
-      filters: [{ name: formato === 'excel' ? 'Excel' : 'PDF', extensions: [extension] }]
-    });
-
-    if (canceled || !filePath) return null;
-    await fs.promises.writeFile(filePath, contenido);
-    return filePath;
+  ipcMain.handle('automation:descargar-automatico', (_event, { fecha, tipo, runP }) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '') || !['bpm', 'geolocalizacion'].includes(tipo)) {
+      throw new Error('Fecha o tipo de reporte automático inválido');
+    }
+    return automationDownload(
+      `/api/automation/reportes/automaticos/${fecha}/${tipo}/pdf`,
+      { runP },
+      `${tipo}_${fecha}.pdf`,
+      'pdf',
+      'PDF');
   });
 
   ipcMain.handle('reporte:abrir', async (_event, filePath) => {

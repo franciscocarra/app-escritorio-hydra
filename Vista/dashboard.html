@@ -215,6 +215,18 @@
                     </div>
                 </div>
 
+                <div style="margin-top:22px;">
+                    <h4 style="margin:0; color:#0f172a; font-size:15px;"><i class="fa-solid fa-file-lines" style="color:#7c3aed;"></i> Reportes automáticos diarios</h4>
+                    <p class="report-note">PDF generados todos los días a las 02:00 para el día anterior. Descarga el archivo de cada día y tipo.</p>
+                    <div class="report-table-wrap">
+                        <table class="tabla-perfil">
+                            <thead><tr><th>Fecha</th><th>Generado</th><th>BPM</th><th>Geolocalización</th><th>Error</th></tr></thead>
+                            <tbody id="tabla-automaticos"><tr><td colspan="5" style="text-align:center; color:#94a3b8;">Sin datos</td></tr></tbody>
+                        </table>
+                    </div>
+                    <div id="nota-automaticos" class="report-note"></div>
+                </div>
+
                 <div class="report-actions" style="margin-top:12px;">
                     <span id="estado-reporte" class="report-note"></span>
                     <button id="btn-abrir-ultimo" class="btn-action outline" style="display:none; border:1px solid #cbd5e1; color:#334155;" onclick="abrirUltimoArchivo()"><i class="fa-solid fa-folder-open"></i> Abrir último archivo</button>

@@ -12,6 +12,7 @@ let graficoActividad = null;
 let mapaDashboard = null;
 let capaGeo = null;
 let ultimoArchivo = null;
+let reportesAutomaticos = [];
 
 const MAX_FILAS_PREVIEW = 200;
 
@@ -163,6 +164,7 @@ async function cargarDashboard() {
         renderizarGraficos(data.series || {});
         renderizarMapa(data.series?.geolocalizacion || [], data.ultimaUbicacion);
         renderizarReporte(data.series || {});
+        await cargarReportesAutomaticos();
         mostrarEstado(`Datos actualizados: ${data.periodo?.desde || desde} al ${data.periodo?.hasta || hasta}.`);
     } catch (error) {
         limpiarDashboard();
@@ -774,6 +776,97 @@ async function descargarReporte(tipo, formato) {
     }
 }
 
+async function cargarReportesAutomaticos() {
+    const tbody = document.getElementById('tabla-automaticos');
+    if (!pacienteSeleccionado || !tbody) return;
+
+    const desde = document.getElementById('fecha-desde').value;
+    const hasta = document.getElementById('fecha-hasta').value;
+    if (!desde || !hasta || desde > hasta) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">Selecciona un rango de fechas válido.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">Cargando reportes automáticos...</td></tr>';
+
+    try {
+        const lista = await window.hydraAPI.getReportesAutomaticos({
+            runP: pacienteSeleccionado.runP,
+            desde,
+            hasta
+        });
+        reportesAutomaticos = Array.isArray(lista) ? lista : [];
+        renderizarReportesAutomaticos();
+    } catch (error) {
+        reportesAutomaticos = [];
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#b91c1c;">Error al cargar reportes automáticos: ${escapar(error.message)}</td></tr>`;
+        const nota = document.getElementById('nota-automaticos');
+        if (nota) nota.textContent = '';
+    }
+}
+
+function renderizarReportesAutomaticos() {
+    const tbody = document.getElementById('tabla-automaticos');
+    const nota = document.getElementById('nota-automaticos');
+    if (!tbody) return;
+
+    if (!reportesAutomaticos.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">Sin reportes automáticos diarios para el período seleccionado.</td></tr>';
+        if (nota) nota.textContent = '';
+        return;
+    }
+
+    tbody.innerHTML = reportesAutomaticos.map(reporte => {
+        const fechaValida = /^\d{4}-\d{2}-\d{2}$/.test(reporte.fecha || '');
+        const fecha = fechaValida ? reporte.fecha : '--';
+        const boton = tipo => fechaValida
+            ? `<button class="btn-action outline" onclick="descargarReporteAutomatico('${fecha}', '${tipo}')">PDF</button>`
+            : '--';
+        return `<tr>
+            <td>${escapar(fecha)}</td>
+            <td>${escapar(reporte.generadoEn ? etiquetaFecha(reporte.generadoEn) : '--')}</td>
+            <td>${reporte.bpmDisponible ? boton('bpm') : '--'}</td>
+            <td>${reporte.geolocalizacionDisponible ? boton('geolocalizacion') : '--'}</td>
+            <td>${escapar(reporte.error || '--')}</td>
+        </tr>`;
+    }).join('');
+
+    if (nota) {
+        nota.textContent = `${reportesAutomaticos.length} día(s) con reporte automático en el período.`;
+    }
+}
+
+async function descargarReporteAutomatico(fecha, tipo) {
+    if (!pacienteSeleccionado) return;
+
+    const estado = document.getElementById('estado-reporte');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '') || !['bpm', 'geolocalizacion'].includes(tipo)) {
+        estado.textContent = 'Fecha o tipo de reporte automático inválido.';
+        return;
+    }
+
+    estado.textContent = `Descargando reporte automático de ${tipo} del ${fecha}...`;
+
+    try {
+        const ruta = await window.hydraAPI.descargarReporteAutomatico({
+            fecha,
+            tipo,
+            runP: pacienteSeleccionado.runP
+        });
+
+        if (!ruta) {
+            estado.textContent = 'Descarga cancelada.';
+            return;
+        }
+
+        ultimoArchivo = ruta;
+        estado.textContent = `Archivo guardado: ${ruta}`;
+        document.getElementById('btn-abrir-ultimo').style.display = 'inline-flex';
+    } catch (error) {
+        estado.textContent = `Error al descargar reporte automático: ${error.message}`;
+    }
+}
+
 async function abrirUltimoArchivo() {
     if (ultimoArchivo) {
         await window.hydraAPI.abrirArchivo(ultimoArchivo);
@@ -794,6 +887,11 @@ function limpiarDashboard() {
     document.getElementById('tabla-geo').innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">Sin datos</td></tr>';
     const nota = document.getElementById('nota-preview');
     if (nota) nota.textContent = '';
+    reportesAutomaticos = [];
+    const tablaAutomaticos = document.getElementById('tabla-automaticos');
+    if (tablaAutomaticos) tablaAutomaticos.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">Sin datos</td></tr>';
+    const notaAutomaticos = document.getElementById('nota-automaticos');
+    if (notaAutomaticos) notaAutomaticos.textContent = '';
     if (graficoBpm) { graficoBpm.destroy(); graficoBpm = null; }
     if (graficoSpo2) { graficoSpo2.destroy(); graficoSpo2 = null; }
     if (graficoActividad) { graficoActividad.destroy(); graficoActividad = null; }

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Hydra | Siniestros</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div id="app-container">
+        <div class="sidebar">
+            <div class="logo">HYDRA</div>
+            <span style="color: var(--warning); font-size: 12px; font-weight: bold;"><i class="fa-solid fa-shield-halved"></i> Panel Administrador</span>
+            <nav>
+                <p onclick="window.location.href='Admin.html'"><i class="fa-solid fa-folder-open"></i> Directorios</p>
+                <p onclick="window.location.href='AdminPagos.html'"><i class="fa-solid fa-receipt"></i> Pagos y suscripciones</p>
+                <p class="active"><i class="fa-solid fa-triangle-exclamation"></i> Siniestros</p>
+            </nav>
+            <div style="margin-top: auto;">
+                <p onclick="window.hydraAPI.logout()" style="cursor:pointer; color: var(--danger); font-weight: 600;"><i class="fa-solid fa-power-off"></i> Cerrar Sesión</p>
+            </div>
+        </div>
+
+        <div class="content">
+            <header class="header-dash">
+                <div>
+                    <h1>Bandeja de siniestros</h1>
+                    <span style="color: var(--text-muted); font-size: 13px;">Revisa las fotos declaradas y resuelve cada caso.</span>
+                </div>
+            </header>
+
+            <div id="siniestros-alerta" style="display: none;"></div>
+            <div id="siniestros-lista">
+                <p style="color: var(--text-muted); font-size: 13px;">Cargando siniestros...</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/siniestros.js"></script>
+</body>
+</html>

@@ -60,6 +60,61 @@ async function protesisCall(path, options = {}) {
   return data;
 }
 
+async function pagosCall(path, options = {}) {
+  const ejecutar = (token) => {
+    const esForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
+    return fetch(`${CRUD_URL}${path}`, {
+      ...options,
+      headers: {
+        ...(esForm ? {} : { 'Content-Type': 'application/json' }),
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        ...(options.headers || {})
+      }
+    });
+  };
+
+  let res = await ejecutar(localStorage.getItem('hydra_token'));
+  if (res.status === 401) {
+    const refreshToken = localStorage.getItem('hydra_refresh');
+    if (refreshToken) {
+      try {
+        const refreshRes = await fetch(`${SECURITY_URL}/api/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken })
+        });
+        if (refreshRes.ok) {
+          const data = await refreshRes.json();
+          localStorage.setItem('hydra_token', data.accessToken);
+          localStorage.setItem('hydra_refresh', data.refreshToken);
+          res = await ejecutar(data.accessToken);
+        }
+      } catch (e) {
+        // Se informa el 401 original abajo.
+      }
+    }
+  }
+
+  const texto = await res.text();
+  let data = null;
+  if (texto) {
+    try {
+      data = JSON.parse(texto);
+    } catch (e) {
+      data = texto;
+    }
+  }
+
+  if (!res.ok) {
+    if (res.status === 401) {
+      throw new Error('Tu sesión venció o no tienes permisos. Vuelve a iniciar sesión como administrador.');
+    }
+    const mensaje = data && typeof data === 'object' && data.error ? data.error : `HTTP ${res.status}`;
+    throw new Error(mensaje);
+  }
+  return data;
+}
+
 function getBaseUrl(endpoint) {
   if (endpoint.startsWith('/api/auth') ||
       endpoint.startsWith('/api/user/cripto') ||
@@ -576,5 +631,40 @@ contextBridge.exposeInMainWorld('hydraAPI', {
 
   async getHistorialGeo(runP, limite) {
     return geoCall(`/api/geolocalizacion/${encodeURIComponent(runP)}/historial?limite=${limite || 200}`);
+  },
+
+  // ── Pagos / suscripciones / siniestros (solo PayPal) ──
+  async getAdminPagos(gateway, tipo, estadoPagoIdEstado) {
+    const params = new URLSearchParams();
+    if (gateway) params.set('gateway', gateway);
+    if (tipo) params.set('tipo', tipo);
+    if (estadoPagoIdEstado != null && estadoPagoIdEstado !== '') {
+      params.set('estadoPagoIdEstado', String(estadoPagoIdEstado));
+    }
+    const qs = params.toString();
+    return pagosCall(`/api/admin/pagos${qs ? `?${qs}` : ''}`);
+  },
+
+  async getAdminSuscripciones(gateway, estado) {
+    const params = new URLSearchParams();
+    if (gateway) params.set('gateway', gateway);
+    if (estado) params.set('estado', estado);
+    const qs = params.toString();
+    return pagosCall(`/api/admin/suscripciones${qs ? `?${qs}` : ''}`);
+  },
+
+  async sincronizarPlanesPaypal() {
+    return pagosCall('/api/admin/paypal/sincronizar-planes', { method: 'POST' });
+  },
+
+  async getAdminSiniestros() {
+    return pagosCall('/api/admin/siniestros');
+  },
+
+  async actualizarSiniestroAdmin(id, estado, observaciones) {
+    return pagosCall(`/api/admin/siniestros/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ estado, observaciones })
+    });
   }
 });

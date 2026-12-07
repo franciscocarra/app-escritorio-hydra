@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Hydra | Pagos y suscripciones</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div id="app-container">
+        <div class="sidebar">
+            <div class="logo">HYDRA</div>
+            <span style="color: var(--warning); font-size: 12px; font-weight: bold;"><i class="fa-solid fa-shield-halved"></i> Panel Administrador</span>
+            <nav>
+                <p onclick="window.location.href='Admin.html'"><i class="fa-solid fa-folder-open"></i> Directorios</p>
+                <p class="active"><i class="fa-solid fa-receipt"></i> Pagos y suscripciones</p>
+                <p onclick="window.location.href='Siniestros.html'"><i class="fa-solid fa-triangle-exclamation"></i> Siniestros</p>
+            </nav>
+            <div style="margin-top: auto;">
+                <p onclick="window.hydraAPI.logout()" style="cursor:pointer; color: var(--danger); font-weight: 600;"><i class="fa-solid fa-power-off"></i> Cerrar Sesión</p>
+            </div>
+        </div>
+
+        <div class="content">
+            <header class="header-dash">
+                <div>
+                    <h1 id="titulo-pagos">Pagos y suscripciones</h1>
+                    <span style="color: var(--text-muted); font-size: 13px;">Conciliación operativa por pasarela (solo PayPal).</span>
+                </div>
+            </header>
+
+            <div id="pagos-alerta" style="display: none;"></div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; background: #ffffff; padding: 16px; border-radius: 12px; border: 1px solid #e2e8f0;">
+                <div>
+                    <strong><i class="fa-solid fa-rotate"></i> Sincronizar planes PayPal</strong>
+                    <div style="color: var(--text-muted); font-size: 12px; margin-top: 4px;">Crea los productos/planes que falten en la cuenta PayPal configurada y guarda sus IDs.</div>
+                </div>
+                <button class="btn-action" id="btn-sync-paypal">Sincronizar</button>
+            </div>
+
+            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 12px;">
+                <strong>Pagos</strong>
+                <select id="filtro-gateway-pagos" style="padding: 8px; border: 1px solid var(--border-color); border-radius: 6px; outline: none;">
+                    <option value="">Todas las pasarelas</option>
+                    <option value="PAYPAL">PayPal</option>
+                </select>
+                <select id="filtro-tipo-pagos" style="padding: 8px; border: 1px solid var(--border-color); border-radius: 6px; outline: none;">
+                    <option value="">Todos los tipos</option>
+                    <option value="UNICO">Único</option>
+                    <option value="SUSCRIPCION">Suscripción</option>
+                </select>
+                <button class="btn-action outline" id="btn-cargar-pagos">Cargar</button>
+            </div>
+            <div class="table-container">
+                <table class="patient-table">
+                    <thead><tr><th>Fecha</th><th>Monto</th><th>Pasarela</th><th>Tipo</th><th>Estado</th><th>Referencia</th></tr></thead>
+                    <tbody id="cuerpo-pagos">
+                        <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Cargando pagos...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="display: flex; gap: 10px; align-items: center; margin: 24px 0 12px;">
+                <strong>Suscripciones</strong>
+                <select id="filtro-gateway-sus" style="padding: 8px; border: 1px solid var(--border-color); border-radius: 6px; outline: none;">
+                    <option value="">Todas las pasarelas</option>
+                    <option value="PAYPAL">PayPal</option>
+                </select>
+                <select id="filtro-estado-sus" style="padding: 8px; border: 1px solid var(--border-color); border-radius: 6px; outline: none;">
+                    <option value="">Todos los estados</option>
+                    <option value="ACTIVA">Activa</option>
+                    <option value="PENDIENTE">Pendiente</option>
+                    <option value="SUSPENDIDA">Suspendida</option>
+                    <option value="CANCELADA">Cancelada</option>
+                    <option value="VENCIDA">Vencida</option>
+                </select>
+                <button class="btn-action outline" id="btn-cargar-suscripciones">Cargar</button>
+            </div>
+            <div class="table-container">
+                <table class="patient-table">
+                    <thead><tr><th>Plan</th><th>Ciclo</th><th>Pasarela</th><th>Estado</th><th>Tarjeta</th><th>Próximo cobro</th></tr></thead>
+                    <tbody id="cuerpo-suscripciones">
+                        <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Cargando suscripciones...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/admin-pagos.js"></script>
+</body>
+</html>

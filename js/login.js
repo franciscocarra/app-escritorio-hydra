@@ -77,6 +77,27 @@ async function iniciarSesion() {
 
         // 6. RESULTADOS
         if (usuarioValido) {
+            // Intentar login JWT (2 intentos: el servicio de seguridad puede estar despertando en Render).
+            // Si falla, se conserva el acceso local a la interfaz, pero las APIs protegidas (pagos/admin) no tendrán token.
+            const rolJwt = usuarioValido.rolIdRol === 1 ? 'ADMIN'
+                : usuarioValido.rolIdRol === 3 ? 'AUTORIZADOR'
+                : usuarioValido.rolIdRol === 4 ? 'CUIDADOR'
+                : 'MEDICO';
+            let jwtOk = false;
+            for (let intento = 0; intento < 2 && !jwtOk; intento++) {
+                try {
+                    await window.hydraAPI.login(correoInput, passInput, rolJwt, usuarioValido.run || '');
+                    jwtOk = !!localStorage.getItem('hydra_token');
+                } catch (e) {
+                    jwtOk = false;
+                }
+                if (!jwtOk && intento === 0) {
+                    await new Promise((resolve) => setTimeout(resolve, 1500));
+                }
+            }
+            if (!jwtOk) {
+                console.warn('Login JWT no disponible; la sesión local no tendrá acceso a APIs protegidas (pagos/admin).');
+            }
             localStorage.setItem('hydraUser', JSON.stringify(usuarioValido));
             
             if (usuarioValido.rolIdRol === 1) {

@@ -52,6 +52,10 @@
         .report-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
         .report-actions .btn-action { padding: 9px 14px; }
         .report-note { font-size: 11px; color: #64748b; margin-top: 10px; }
+        .tabla-automaticos { min-width: 820px; }
+        .tabla-automaticos th, .tabla-automaticos td { padding: 10px 16px; white-space: nowrap; vertical-align: middle; }
+        .tabla-automaticos td.col-error { white-space: normal; min-width: 160px; }
+        .tabla-automaticos .btn-action { padding: 7px 16px; }
         .dash-loading { opacity: 0.55; pointer-events: none; }
         @media (max-width: 1100px) { .dash-kpi-grid { grid-template-columns: repeat(2, 1fr); } .charts-grid { grid-template-columns: 1fr; } }
     </style>
@@ -231,10 +235,10 @@
 
                 <div style="margin-top:22px;">
                     <h4 style="margin:0; color:#0f172a; font-size:15px;"><i class="fa-solid fa-file-lines" style="color:#7c3aed;"></i> Reportes automáticos diarios</h4>
-                    <p class="report-note">PDF generados todos los días a las 02:00 para el día anterior. Descarga el archivo de cada día y tipo.</p>
+                    <p class="report-note">PDF generados todos los días a las 02:00 para el día anterior. Si un día fue regenerado por un backfill o una recuperación, se muestra su última generación. Descarga el archivo de cada día y tipo.</p>
                     <div class="report-table-wrap">
-                        <table class="tabla-perfil">
-                            <thead><tr><th>Fecha</th><th>Generado</th><th>BPM</th><th>Geolocalización</th><th>Error</th></tr></thead>
+                        <table class="tabla-perfil tabla-automaticos">
+                            <thead><tr><th>Fecha</th><th>Última generación</th><th>BPM</th><th>Geolocalización</th><th>Error</th></tr></thead>
                             <tbody id="tabla-automaticos"><tr><td colspan="5" style="text-align:center; color:#94a3b8;">Sin datos</td></tr></tbody>
                         </table>
                     </div>

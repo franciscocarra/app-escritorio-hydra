@@ -847,11 +847,11 @@ function renderizarReportesAutomaticos() {
             ? `<button class="btn-action outline" onclick="descargarReporteAutomatico('${fecha}', '${tipo}')">PDF</button>`
             : '--';
         return `<tr>
-            <td>${escapar(fecha)}</td>
+            <td>${escapar(fechaValida ? fechaCorta(reporte.fecha) : '--')}</td>
             <td>${escapar(reporte.generadoEn ? etiquetaFecha(reporte.generadoEn) : '--')}</td>
             <td>${reporte.bpmDisponible ? boton('bpm') : '--'}</td>
             <td>${reporte.geolocalizacionDisponible ? boton('geolocalizacion') : '--'}</td>
-            <td>${escapar(reporte.error || '--')}</td>
+            <td class="col-error"${reporte.error ? ' style="color:#b91c1c"' : ''}>${escapar(reporte.error || '--')}</td>
         </tr>`;
     }).join('');
 
@@ -984,7 +984,7 @@ function horaDeItem(item) {
 function etiquetaFecha(valor) {
     const fecha = parseFecha(valor);
     if (!fecha) return '';
-    return fecha.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' })
+    return fecha.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })
         + ' ' + fecha.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
 }
 

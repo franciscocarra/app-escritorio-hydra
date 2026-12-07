@@ -160,7 +160,7 @@ async function cargarDashboard() {
         });
 
         dashboardData = data;
-        renderizarKpis(data.resumen || {});
+        renderizarKpis(data.resumen || {}, data.series || {});
         renderizarGraficos(data.series || {});
         renderizarMapa(data.series?.geolocalizacion || [], data.ultimaUbicacion);
         renderizarReporte(data.series || {});
@@ -174,15 +174,39 @@ async function cargarDashboard() {
     }
 }
 
-function renderizarKpis(resumen) {
+function renderizarKpis(resumen, series = {}) {
     document.getElementById('kpi-bpm').textContent =
         resumen.bpmPromedio == null ? '--' : `${resumen.bpmPromedio} BPM`;
     document.getElementById('kpi-spo2').textContent =
         resumen.spo2Promedio == null ? '--' : `${resumen.spo2Promedio}%`;
     document.getElementById('kpi-lecturas').textContent =
         resumen.totalBpm == null ? '0' : resumen.totalBpm;
+
+    const lecturas = Array.isArray(series.bpm) ? series.bpm : [];
+    const ultimoBpm = ultimoValorLectura(lecturas, 'valorBpm');
+    const ultimoSpo2 = ultimoValorLectura(lecturas, 'spo2');
+    document.getElementById('kpi-bpm-ultimo').textContent =
+        ultimoBpm == null ? '--' : `${ultimoBpm} BPM`;
+    document.getElementById('kpi-spo2-ultimo').textContent =
+        ultimoSpo2 == null ? '--' : `${ultimoSpo2}%`;
+
     document.getElementById('kpi-ubicaciones').textContent =
         resumen.totalGeolocalizacion == null ? '0' : resumen.totalGeolocalizacion;
+}
+
+function ultimoValorLectura(lecturas, campo) {
+    let mejorValor = null;
+    let mejorTiempo = -Infinity;
+    for (const item of lecturas) {
+        if (!item || item[campo] == null) continue;
+        const tiempo = Date.parse(item.fecha);
+        const comparable = Number.isNaN(tiempo) ? -Infinity : tiempo;
+        if (mejorValor == null || comparable >= mejorTiempo) {
+            mejorValor = item[campo];
+            mejorTiempo = comparable;
+        }
+    }
+    return mejorValor;
 }
 
 function renderizarGraficos(series) {
@@ -882,6 +906,8 @@ function limpiarDashboard() {
     document.getElementById('kpi-bpm').textContent = '--';
     document.getElementById('kpi-spo2').textContent = '--';
     document.getElementById('kpi-lecturas').textContent = '0';
+    document.getElementById('kpi-bpm-ultimo').textContent = '--';
+    document.getElementById('kpi-spo2-ultimo').textContent = '--';
     document.getElementById('kpi-ubicaciones').textContent = '0';
     document.getElementById('tabla-bpm').innerHTML = '<tr><td colspan="4" style="text-align:center; color:#94a3b8;">Sin datos</td></tr>';
     document.getElementById('tabla-geo').innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">Sin datos</td></tr>';

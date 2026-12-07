@@ -285,9 +285,13 @@ function abrirPerfil(nombre, apP, apM, rut, fono, rutEnc, correoEnc) {
     // GPS en vivo para el paciente
     detenerPollingGPS();
     cargarMapaGPS(rut);
+    // Último BPM/SpO2 al abrir el perfil y refresco periódico: sin esto la
+    // tarjeta solo se llenaba si llegaba un evento SSE con el perfil abierto.
+    cargarUltimoBpmMedico();
     gpsPollingInterval = setInterval(function () {
         if (pacienteActualData && pacienteActualData.rut) {
             cargarMapaGPS(pacienteActualData.rut);
+            cargarUltimoBpmMedico();
         }
     }, 10000);
 }
@@ -650,6 +654,19 @@ function manejarGeolocalizacionMedico(payload) {
 }
 
 // ── BPM en tiempo real ──
+async function cargarUltimoBpmMedico() {
+    const rutEnc = pacienteActualData?.rutEnc;
+    if (!rutEnc || !window.hydraAPI || typeof window.hydraAPI.getBpmActual !== 'function') return;
+
+    try {
+        const fila = await window.hydraAPI.getBpmActual(rutEnc);
+        if (!fila || !pacienteActualData || pacienteActualData.rutEnc !== rutEnc) return;
+        manejarBpmMedico({ new: fila });
+    } catch (e) {
+        console.warn('No se pudo cargar el último BPM:', e);
+    }
+}
+
 function manejarBpmMedico(payload) {
     const fila = payload && payload.new;
     if (!fila) return;
@@ -704,8 +721,11 @@ function manejarBpmMedico(payload) {
 
     const estado = document.getElementById('bpm-estado-medico');
     if (estado) {
-        const hora = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        estado.innerHTML = `<i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Actualizado ${hora}`;
+        const fechaFila = fila.fecha ? new Date(fila.fecha) : new Date();
+        const valida = !Number.isNaN(fechaFila.getTime());
+        const hora = (valida ? fechaFila : new Date()).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const texto = fila.fecha && valida ? `Última lectura ${hora}` : `Actualizado ${hora}`;
+        estado.innerHTML = `<i class="fa-solid fa-circle-check" style="color: #10b981;"></i> ${texto}`;
     }
 }
 
